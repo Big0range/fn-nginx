@@ -29,14 +29,13 @@ var socketPath = process.env.TRIM_APPDEST ? path.join(process.env.TRIM_APPDEST, 
  */
 
 var server = http.createServer(app);
-
-/**
- * Listen on provided port, on all network interfaces.
- */
-
-server.listen(port);
 server.on('error', onError);
 server.on('listening', onListening);
+
+/**
+ * 生产环境只监听统一网关的 Unix Socket（一个进程、一个监听端点）；
+ * 本地开发（Windows 等未设置 TRIM_APPDEST 的环境）退回监听 TCP 端口。
+ */
 
 if (socketPath) {
   // 上次进程退出可能残留 socket 文件，不清理会 EADDRINUSE
@@ -44,18 +43,16 @@ if (socketPath) {
     fs.unlinkSync(socketPath);
   } catch (e) {}
 
-  var gatewayServer = http.createServer(app);
-  gatewayServer.on('error', onError);
-  gatewayServer.on('listening', function () {
+  server.listen(socketPath, function () {
     // 网关与应用的运行用户可能不同，连接 Unix Socket 需要写权限
     try {
       fs.chmodSync(socketPath, 0o666);
     } catch (e) {}
     console.log('Gateway listening on ' + socketPath);
   });
-  gatewayServer.listen(socketPath);
+} else {
+  server.listen(port);
 }
-
 
 /**
  * Normalize a port into a number, string, or false.
@@ -86,9 +83,7 @@ function onError(error) {
     throw error;
   }
 
-  var bind = socketPath && error.address === socketPath
-    ? 'Socket ' + socketPath
-    : 'Port ' + port;
+  var bind = socketPath ? 'Socket ' + socketPath : 'Port ' + port;
 
   // handle specific listen errors with friendly messages
   switch (error.code) {

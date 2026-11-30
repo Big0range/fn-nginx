@@ -50,7 +50,7 @@ npm start          # node ./bin/www
 
 访问 `http://localhost:12400`（未设置环境变量时的默认端口）。本地未设置 `TRIM_APPDEST` 时只监听 TCP 端口，不启用统一网关。
 
-生产环境由 fnOS 注入 `TRIM_SERVICE_PORT`，同时监听 `${TRIM_APPDEST}/app.sock`，桌面入口通过统一网关打开：`https://<NAS 域名>/app/simple-nginx`。
+生产环境由 fnOS 注入 `TRIM_APPDEST` 后只监听 `${TRIM_APPDEST}/app.sock`，桌面入口通过统一网关打开：`https://<NAS 域名>/app/simple-nginx`。
 
 ### 在 Windows 上开发
 
@@ -67,12 +67,11 @@ npm start          # node ./bin/www
 
 - `app/ui/config` 声明 `gatewayPrefix: /app/simple-nginx`、`gatewaySocket: app.sock`
 - 服务在 `${TRIM_APPDEST}/app.sock` 监听 Unix Socket，启动时清理残留 socket 文件并 `chmod 0666`
+- 同一进程只有一个监听端点：设置了 `TRIM_APPDEST` 时只监听 Socket，未设置时（本地开发）才监听 TCP 端口
 - 网关先校验 NAS 登录态，再把 `/app/simple-nginx/**` 原样转发到该 Socket
 - 服务端统一剥掉 `/app/simple-nginx` 前缀，路由仍是 `/` 与 `/api/**`；前端按 `location.pathname` 自动补前缀
 - 转发请求会带上 `X-Trim-Userid` / `X-Trim-Isadmin` / `X-Trim-Username`，当前仅依赖网关的登录校验，未做额外业务鉴权
 - `protocol` 与 `port` 对网关入口无效，`app/ui/config` 中不再声明
-
-原有 TCP 端口监听保留，便于本地开发与直连调试。
 
 ## 路径与环境变量
 
