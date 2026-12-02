@@ -53,6 +53,10 @@ function wrap(fn) {
   };
 }
 
+router.get('/version', (req, res) => {
+  res.send({ version: process.env.TRIM_APPVER || 'dev' })
+})
+
 /* ------------------------------ 配置文件 CRUD ------------------------------ */
 
 // 列出 conf.d 下的配置文件

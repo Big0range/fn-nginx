@@ -35,9 +35,11 @@
         --radius: 10px;
         --shadow-sm: 0 1px 2px rgba(21, 32, 26, 0.06);
         --shadow-lg: 0 18px 44px -12px rgba(16, 24, 21, 0.32);
-        --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+        --font:
+          -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
           "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
-        --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, "Cascadia Mono",
+        --mono:
+          "JetBrains Mono", ui-monospace, SFMono-Regular, "Cascadia Mono",
           Consolas, Menlo, "Courier New", monospace;
       }
 
@@ -136,7 +138,8 @@
         display: grid;
         place-items: center;
         background: linear-gradient(150deg, #12935f 0%, #0a5f3c 100%);
-        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22),
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.22),
           0 2px 6px rgba(10, 95, 60, 0.28);
         color: #fff;
       }
@@ -257,8 +260,12 @@
         font-size: 13.5px;
         font-weight: 560;
         white-space: nowrap;
-        transition: background-color 0.15s ease, border-color 0.15s ease,
-          color 0.15s ease, transform 0.08s ease, opacity 0.15s ease;
+        transition:
+          background-color 0.15s ease,
+          border-color 0.15s ease,
+          color 0.15s ease,
+          transform 0.08s ease,
+          opacity 0.15s ease;
       }
 
       .btn svg {
@@ -367,7 +374,9 @@
         border-radius: 8px;
         background: transparent;
         color: var(--ink-2);
-        transition: background-color 0.15s ease, color 0.15s ease;
+        transition:
+          background-color 0.15s ease,
+          color 0.15s ease;
       }
 
       .icon-btn:hover {
@@ -735,7 +744,9 @@
         border-radius: 8px;
         background: var(--surface);
         font-size: 13px;
-        transition: border-color 0.15s ease, box-shadow 0.15s ease;
+        transition:
+          border-color 0.15s ease,
+          box-shadow 0.15s ease;
       }
 
       .search input::placeholder {
@@ -1351,7 +1362,9 @@
         background: var(--surface);
         font-family: var(--mono);
         font-size: 13px;
-        transition: border-color 0.15s ease, box-shadow 0.15s ease;
+        transition:
+          border-color 0.15s ease,
+          box-shadow 0.15s ease;
       }
 
       .modal-input:focus {
@@ -1516,14 +1529,31 @@
           type="button"
           aria-label="打开配置文件列表"
         >
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+          >
             <path d="M4 7h16M4 12h16M4 17h16" />
           </svg>
         </button>
 
         <div class="brand">
           <div class="brand-mark" aria-hidden="true">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
               <path d="M6 18V6l12 12V6" />
             </svg>
           </div>
@@ -1533,30 +1563,65 @@
           </div>
         </div>
 
-        <div class="status-pill" id="statusPill" role="status" aria-live="polite">
+        <div
+          class="status-pill"
+          id="statusPill"
+          role="status"
+          aria-live="polite"
+        >
           <span class="dot dot-unknown"></span>
           <span id="statusText">检查中…</span>
         </div>
 
+        <span class="version-chip" id="appVersionChip" hidden></span>
         <span class="version-chip" id="versionChip" hidden></span>
 
         <div class="topbar-actions">
-          <button class="btn ghost" id="btnReload" type="button" title="重新加载配置" disabled>
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <button
+            class="btn ghost"
+            id="btnReload"
+            type="button"
+            title="重新加载配置"
+            disabled
+          >
+            <svg
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.9"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
               <path d="M20 11a8 8 0 1 0-2.3 6.3" />
               <path d="M20 5v6h-6" />
             </svg>
             <span class="btn-text">重载</span>
           </button>
-          <button class="btn outline" id="btnStop" type="button" title="停止 Nginx" disabled>
+          <button
+            class="btn outline"
+            id="btnStop"
+            type="button"
+            title="停止 Nginx"
+            disabled
+          >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
               <rect x="6" y="6" width="12" height="12" rx="2" />
             </svg>
             <span class="btn-text">停止</span>
           </button>
-          <button class="btn primary" id="btnStart" type="button" title="启动 Nginx" disabled>
+          <button
+            class="btn primary"
+            id="btnStart"
+            type="button"
+            title="启动 Nginx"
+            disabled
+          >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
-              <path d="M8 5.2v13.6c0 .8.9 1.3 1.6.9l10.4-6.8c.6-.4.6-1.4 0-1.8L9.6 4.3C8.9 3.9 8 4.4 8 5.2z" />
+              <path
+                d="M8 5.2v13.6c0 .8.9 1.3 1.6.9l10.4-6.8c.6-.4.6-1.4 0-1.8L9.6 4.3C8.9 3.9 8 4.4 8 5.2z"
+              />
             </svg>
             <span class="btn-text">启动</span>
           </button>
@@ -1565,31 +1630,78 @@
 
       <!-- Connection banner -->
       <div class="banner" id="banner" hidden>
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+        >
           <circle cx="12" cy="12" r="9" />
           <path d="M12 7.5v5M12 16h.01" />
         </svg>
         <span id="bannerText">无法连接到后端服务</span>
-        <button class="banner-retry" id="bannerRetry" type="button">重试</button>
+        <button class="banner-retry" id="bannerRetry" type="button">
+          重试
+        </button>
       </div>
 
       <!-- 负载状态 -->
       <section class="loadwrap" aria-label="Nginx 负载状态">
         <div class="load-head">
           <span class="load-title">负载状态</span>
-          <button class="perf-toggle" id="loadToggle" type="button" aria-expanded="false">展开</button>
+          <button
+            class="perf-toggle"
+            id="loadToggle"
+            type="button"
+            aria-expanded="false"
+          >
+            展开
+          </button>
         </div>
         <div class="loadbar" id="loadBar" hidden>
-        <div class="metric"><span class="metric-label">活动连接</span><span class="metric-value" data-metric="active">—</span></div>
-        <div class="metric"><span class="metric-label">总连接次数</span><span class="metric-value" data-metric="accepts">—</span></div>
-        <div class="metric"><span class="metric-label">总握手次数</span><span class="metric-value" data-metric="handled">—</span></div>
-        <div class="metric"><span class="metric-label">总请求数</span><span class="metric-value" data-metric="requests">—</span></div>
-        <div class="metric"><span class="metric-label">Reading</span><span class="metric-value" data-metric="reading">—</span></div>
-        <div class="metric"><span class="metric-label">Writing</span><span class="metric-value" data-metric="writing">—</span></div>
-        <div class="metric"><span class="metric-label">Waiting</span><span class="metric-value" data-metric="waiting">—</span></div>
-        <div class="metric"><span class="metric-label">工作进程</span><span class="metric-value" data-metric="workers">—</span></div>
-        <div class="metric"><span class="metric-label">Workercpu</span><span class="metric-value" data-metric="cpu">—</span></div>
-        <div class="metric"><span class="metric-label">Workermen</span><span class="metric-value" data-metric="memory">—</span></div>
+          <div class="metric">
+            <span class="metric-label">活动连接</span
+            ><span class="metric-value" data-metric="active">—</span>
+          </div>
+          <div class="metric">
+            <span class="metric-label">总连接次数</span
+            ><span class="metric-value" data-metric="accepts">—</span>
+          </div>
+          <div class="metric">
+            <span class="metric-label">总握手次数</span
+            ><span class="metric-value" data-metric="handled">—</span>
+          </div>
+          <div class="metric">
+            <span class="metric-label">总请求数</span
+            ><span class="metric-value" data-metric="requests">—</span>
+          </div>
+          <div class="metric">
+            <span class="metric-label">Reading</span
+            ><span class="metric-value" data-metric="reading">—</span>
+          </div>
+          <div class="metric">
+            <span class="metric-label">Writing</span
+            ><span class="metric-value" data-metric="writing">—</span>
+          </div>
+          <div class="metric">
+            <span class="metric-label">Waiting</span
+            ><span class="metric-value" data-metric="waiting">—</span>
+          </div>
+          <div class="metric">
+            <span class="metric-label">工作进程</span
+            ><span class="metric-value" data-metric="workers">—</span>
+          </div>
+          <div class="metric">
+            <span class="metric-label">Workercpu</span
+            ><span class="metric-value" data-metric="cpu">—</span>
+          </div>
+          <div class="metric">
+            <span class="metric-label">Workermen</span
+            ><span class="metric-value" data-metric="memory">—</span>
+          </div>
         </div>
       </section>
 
@@ -1600,9 +1712,25 @@
           <span class="perf-note">读取并修改 nginx.conf</span>
           <div class="perf-actions">
             <button class="perf-btn" id="perfEdit" type="button">编辑</button>
-            <button class="perf-btn is-primary" id="perfSave" type="button" hidden>保存</button>
-            <button class="perf-btn" id="perfCancel" type="button" hidden>取消</button>
-            <button class="perf-toggle" id="perfToggle" type="button" aria-expanded="false">展开</button>
+            <button
+              class="perf-btn is-primary"
+              id="perfSave"
+              type="button"
+              hidden
+            >
+              保存
+            </button>
+            <button class="perf-btn" id="perfCancel" type="button" hidden>
+              取消
+            </button>
+            <button
+              class="perf-toggle"
+              id="perfToggle"
+              type="button"
+              aria-expanded="false"
+            >
+              展开
+            </button>
           </div>
         </div>
         <div class="perf-grid" id="perfGrid" hidden></div>
@@ -1613,20 +1741,63 @@
         <aside class="sidebar" id="sidebar" aria-label="配置文件列表">
           <div class="sidebar-head">
             <div class="search">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+              <svg
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.9"
+                stroke-linecap="round"
+              >
                 <circle cx="11" cy="11" r="7" />
                 <path d="m16.5 16.5 4 4" />
               </svg>
-              <input id="search" type="search" placeholder="搜索配置文件" autocomplete="off" aria-label="搜索配置文件" />
+              <input
+                id="search"
+                type="search"
+                placeholder="搜索配置文件"
+                autocomplete="off"
+                aria-label="搜索配置文件"
+              />
             </div>
-            <button class="icon-btn" id="btnRefresh" type="button" title="刷新列表" aria-label="刷新列表">
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <button
+              class="icon-btn"
+              id="btnRefresh"
+              type="button"
+              title="刷新列表"
+              aria-label="刷新列表"
+            >
+              <svg
+                width="17"
+                height="17"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.9"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
                 <path d="M20 11a8 8 0 1 0-2.3 6.3" />
                 <path d="M20 5v6h-6" />
               </svg>
             </button>
-            <button class="icon-btn accent" id="btnNew" type="button" title="新建配置" aria-label="新建配置">
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <button
+              class="icon-btn accent"
+              id="btnNew"
+              type="button"
+              title="新建配置"
+              aria-label="新建配置"
+            >
+              <svg
+                width="17"
+                height="17"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+              >
                 <path d="M12 5v14M5 12h14" />
               </svg>
             </button>
@@ -1649,15 +1820,40 @@
                 <span class="dirty" id="dirtyBadge" hidden>未保存</span>
               </div>
               <div class="editor-actions">
-                <button class="btn ghost danger-ghost" id="btnDelete" type="button" title="删除此配置文件">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M4 7h16M10 4h4M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12" />
+                <button
+                  class="btn ghost danger-ghost"
+                  id="btnDelete"
+                  type="button"
+                  title="删除此配置文件"
+                >
+                  <svg
+                    width="15"
+                    height="15"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path
+                      d="M4 7h16M10 4h4M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12"
+                    />
                     <path d="M10 11v6M14 11v6" />
                   </svg>
                   <span class="btn-text">删除</span>
                 </button>
                 <button class="btn primary" id="btnSave" type="button" disabled>
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <svg
+                    width="15"
+                    height="15"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.9"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
                     <path d="M5 4h11l3 3v13H5z" />
                     <path d="M8 4v6h8V4M8 20v-6h8v6" />
                   </svg>
@@ -1667,9 +1863,15 @@
             </div>
 
             <div class="editor-body">
-              <div class="gutter" aria-hidden="true"><div class="gutter-inner" id="gutterInner"></div></div>
+              <div class="gutter" aria-hidden="true">
+                <div class="gutter-inner" id="gutterInner"></div>
+              </div>
               <div class="code-area">
-                <pre class="code-highlight" id="highlight" aria-hidden="true"></pre>
+                <pre
+                  class="code-highlight"
+                  id="highlight"
+                  aria-hidden="true"
+                ></pre>
                 <textarea
                   class="code-input"
                   id="code"
@@ -1705,7 +1907,15 @@
             <h2>还没有打开配置文件</h2>
             <p>从左侧列表选择一个 .conf 文件进行编辑，或新建一个站点配置。</p>
             <button class="btn primary-soft" id="btnNewEmpty" type="button">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+              >
                 <path d="M12 5v14M5 12h14" />
               </svg>
               新建配置
@@ -1718,24 +1928,39 @@
     <div class="scrim" id="scrim"></div>
 
     <!-- Toast host -->
-    <div class="toasts" id="toasts" aria-live="polite" aria-atomic="false"></div>
+    <div
+      class="toasts"
+      id="toasts"
+      aria-live="polite"
+      aria-atomic="false"
+    ></div>
 
     <!-- Modal -->
     <div class="modal-layer" id="modalLayer" hidden>
-      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle" aria-describedby="modalMessage">
+      <div
+        class="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="modalTitle"
+        aria-describedby="modalMessage"
+      >
         <h2 id="modalTitle">标题</h2>
         <p id="modalMessage"></p>
         <input class="modal-input" id="modalInput" type="text" hidden />
         <div class="modal-hint" id="modalHint"></div>
         <div class="modal-actions">
           <button class="btn ghost" id="modalCancel" type="button">取消</button>
-          <button class="btn primary" id="modalConfirm" type="button">确定</button>
+          <button class="btn primary" id="modalConfirm" type="button">
+            确定
+          </button>
         </div>
       </div>
     </div>
 
     <noscript>
-      <div style="padding: 24px; font-family: sans-serif">该页面需要启用 JavaScript。</div>
+      <div style="padding: 24px; font-family: sans-serif">
+        该页面需要启用 JavaScript。
+      </div>
     </noscript>
 
     <script>
@@ -1789,6 +2014,7 @@
           statusPill: $("statusPill"),
           statusText: $("statusText"),
           versionChip: $("versionChip"),
+          appVersionChip: $("appVersionChip"),
           btnStart: $("btnStart"),
           btnStop: $("btnStop"),
           btnReload: $("btnReload"),
@@ -1836,9 +2062,12 @@
         };
 
         var metricEls = {};
-        Array.prototype.forEach.call(document.querySelectorAll("[data-metric]"), function (el) {
-          metricEls[el.getAttribute("data-metric")] = el;
-        });
+        Array.prototype.forEach.call(
+          document.querySelectorAll("[data-metric]"),
+          function (el) {
+            metricEls[el.getAttribute("data-metric")] = el;
+          },
+        );
 
         /* ============================ 工具 ============================ */
         function escapeHtml(str) {
@@ -1856,7 +2085,8 @@
         }
 
         function toDate(value) {
-          if (value === null || value === undefined || value === "") return null;
+          if (value === null || value === undefined || value === "")
+            return null;
           if (typeof value === "number") {
             return new Date(value < 1e12 ? value * 1000 : value);
           }
@@ -1869,9 +2099,12 @@
           if (!d) return "";
           var diff = Date.now() - d.getTime();
           if (diff < 60 * 1000) return "刚刚";
-          if (diff < 60 * 60 * 1000) return Math.floor(diff / 60000) + " 分钟前";
-          if (diff < 24 * 60 * 60 * 1000) return Math.floor(diff / 3600000) + " 小时前";
-          if (diff < 7 * 24 * 60 * 60 * 1000) return Math.floor(diff / 86400000) + " 天前";
+          if (diff < 60 * 60 * 1000)
+            return Math.floor(diff / 60000) + " 分钟前";
+          if (diff < 24 * 60 * 60 * 1000)
+            return Math.floor(diff / 3600000) + " 小时前";
+          if (diff < 7 * 24 * 60 * 60 * 1000)
+            return Math.floor(diff / 86400000) + " 天前";
           function pad(v) {
             return String(v).padStart(2, "0");
           }
@@ -1905,7 +2138,10 @@
         /* ============================ 请求层 ============================ */
         function request(path, options) {
           options = options || {};
-          var controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+          var controller =
+            typeof AbortController !== "undefined"
+              ? new AbortController()
+              : null;
           var timer = setTimeout(function () {
             if (controller) controller.abort();
           }, 20000);
@@ -1936,11 +2172,16 @@
                 }
                 if (!res.ok) {
                   var msg =
-                    (data && typeof data === "object" && (data.message || data.error || data.msg)) ||
-                    (typeof data === "string" && data.trim() && data.trim().slice(0, 200)) ||
+                    (data &&
+                      typeof data === "object" &&
+                      (data.message || data.error || data.msg)) ||
+                    (typeof data === "string" &&
+                      data.trim() &&
+                      data.trim().slice(0, 200)) ||
                     "请求失败（HTTP " + res.status + "）";
                   if (res.status === 404) {
-                    msg = "接口未实现：" + (options.method || "GET") + " " + path;
+                    msg =
+                      "接口未实现：" + (options.method || "GET") + " " + path;
                   }
                   var err = new Error(msg);
                   err.status = res.status;
@@ -1976,7 +2217,10 @@
             return request("/api/performance");
           },
           savePerformance: function (values) {
-            return request("/api/performance", { method: "PUT", body: { values: values } });
+            return request("/api/performance", {
+              method: "PUT",
+              body: { values: values },
+            });
           },
           start: function () {
             return request("/api/start", { method: "POST" });
@@ -2000,7 +2244,9 @@
             });
           },
           remove: function (name) {
-            return request("/api/configs/" + encodeURIComponent(name), { method: "DELETE" });
+            return request("/api/configs/" + encodeURIComponent(name), {
+              method: "DELETE",
+            });
           },
           readMain: function () {
             return request("/api/main-config");
@@ -2017,7 +2263,8 @@
         function normalizeList(payload) {
           var arr = payload;
           if (!Array.isArray(arr) && payload && typeof payload === "object") {
-            arr = payload.files || payload.data || payload.list || payload.items;
+            arr =
+              payload.files || payload.data || payload.list || payload.items;
           }
           if (!Array.isArray(arr)) return [];
           var out = [];
@@ -2049,12 +2296,14 @@
         }
 
         function normalizeMain(payload) {
-          var main = payload && typeof payload === "object" ? payload.main : null;
+          var main =
+            payload && typeof payload === "object" ? payload.main : null;
           if (!main || typeof main !== "object") return null;
           return {
             name: main.name || "nginx.conf",
             size: typeof main.size === "number" ? main.size : undefined,
-            mtime: main.mtime || main.modified || main.updatedAt || main.mtimeMs,
+            mtime:
+              main.mtime || main.modified || main.updatedAt || main.mtimeMs,
           };
         }
 
@@ -2064,11 +2313,20 @@
           if (typeof p.running === "boolean") running = p.running;
           else if (typeof p.active === "boolean") running = p.active;
           else if (typeof p.status === "string") {
-            running = ["running", "active", "started", "online"].indexOf(p.status.toLowerCase()) > -1;
+            running =
+              ["running", "active", "started", "online"].indexOf(
+                p.status.toLowerCase(),
+              ) > -1;
           }
           var pid = p.pid || p.pidfile || null;
-          var version = typeof p.version === "string" && p.version ? p.version : null;
-          return { known: running !== null, running: running === true, pid: pid, version: version };
+          var version =
+            typeof p.version === "string" && p.version ? p.version : null;
+          return {
+            known: running !== null,
+            running: running === true,
+            pid: pid,
+            version: version,
+          };
         }
 
         /* ============================ Toast ============================ */
@@ -2101,13 +2359,16 @@
             var hasInput = !!options.input;
             els.modalInput.hidden = !hasInput;
             els.modalInput.value = hasInput ? options.input.value || "" : "";
-            els.modalInput.placeholder = hasInput ? options.input.placeholder || "" : "";
+            els.modalInput.placeholder = hasInput
+              ? options.input.placeholder || ""
+              : "";
             els.modalHint.textContent = options.hint || "";
             els.modalHint.classList.toggle("is-error", false);
 
             els.modalCancel.textContent = options.cancelText || "取消";
             els.modalConfirm.textContent = options.confirmText || "确定";
-            els.modalConfirm.className = "btn " + (options.danger ? "danger" : "primary");
+            els.modalConfirm.className =
+              "btn " + (options.danger ? "danger" : "primary");
 
             els.modalLayer.hidden = false;
             setTimeout(function () {
@@ -2143,7 +2404,10 @@
         });
 
         els.modalConfirm.addEventListener("click", function () {
-          closeDialog(true, els.modalInput.hidden ? null : els.modalInput.value);
+          closeDialog(
+            true,
+            els.modalInput.hidden ? null : els.modalInput.value,
+          );
         });
 
         els.modalLayer.addEventListener("click", function (event) {
@@ -2198,8 +2462,8 @@
           els.loadBar.title = !state.status.running
             ? "Nginx 未运行，暂无负载数据"
             : stub
-            ? ""
-            : "未检测到 stub_status，连接与请求数据不可用；worker 数据依赖 Linux ps";
+              ? ""
+              : "未检测到 stub_status，连接与请求数据不可用；worker 数据依赖 Linux ps";
         }
 
         function fetchLoad() {
@@ -2228,7 +2492,10 @@
         function applyLoadVisibility() {
           els.loadBar.hidden = !loadOpen;
           els.loadToggle.textContent = loadOpen ? "收起" : "展开";
-          els.loadToggle.setAttribute("aria-expanded", loadOpen ? "true" : "false");
+          els.loadToggle.setAttribute(
+            "aria-expanded",
+            loadOpen ? "true" : "false",
+          );
         }
 
         function toggleLoad() {
@@ -2246,9 +2513,17 @@
           var m = String(raw === null || raw === undefined ? "" : raw)
             .trim()
             .match(/^(\d+(?:\.\d+)?)\s*([kKmMgG]?)$/);
-          if (!m) return String(raw === null || raw === undefined ? "" : raw) || "—";
+          if (!m)
+            return String(raw === null || raw === undefined ? "" : raw) || "—";
           var unit = (m[2] || "").toLowerCase();
-          var factor = unit === "k" ? 1024 : unit === "m" ? 1048576 : unit === "g" ? 1073741824 : 1;
+          var factor =
+            unit === "k"
+              ? 1024
+              : unit === "m"
+                ? 1048576
+                : unit === "g"
+                  ? 1073741824
+                  : 1;
           var bytes = parseFloat(m[1]) * factor;
           function trim(v) {
             return String(Math.round(v * 10) / 10);
@@ -2260,16 +2535,62 @@
         }
 
         var PERF_FIELDS = [
-          { key: "worker_processes", desc: "处理进程，auto 表示自动，数字表示进程数", fmt: function (v) { return v; } },
-          { key: "worker_connections", desc: "最大并发连接数", fmt: function (v) { return v; } },
-          { key: "keepalive_timeout", desc: "连接超时时间", fmt: function (v) { return String(v).split(/\s+/)[0].replace(/s$/i, "") + " 秒"; } },
-          { key: "gzip", desc: "是否开启压缩传输", fmt: function (v) { return /^on$/i.test(v) ? "开启" : "关闭"; } },
+          {
+            key: "worker_processes",
+            desc: "处理进程，auto 表示自动，数字表示进程数",
+            fmt: function (v) {
+              return v;
+            },
+          },
+          {
+            key: "worker_connections",
+            desc: "最大并发连接数",
+            fmt: function (v) {
+              return v;
+            },
+          },
+          {
+            key: "keepalive_timeout",
+            desc: "连接超时时间",
+            fmt: function (v) {
+              return String(v).split(/\s+/)[0].replace(/s$/i, "") + " 秒";
+            },
+          },
+          {
+            key: "gzip",
+            desc: "是否开启压缩传输",
+            fmt: function (v) {
+              return /^on$/i.test(v) ? "开启" : "关闭";
+            },
+          },
           { key: "gzip_min_length", desc: "最小压缩文件大小", fmt: formatSize },
-          { key: "gzip_comp_level", desc: "压缩率（1-9）", fmt: function (v) { return v; } },
-          { key: "client_max_body_size", desc: "最大上传文件大小", fmt: formatSize },
-          { key: "server_names_hash_bucket_size", desc: "服务器名字 hash 表大小", fmt: formatSize },
-          { key: "client_header_buffer_size", desc: "客户端请求头 buffer 大小", fmt: formatSize },
-          { key: "client_body_buffer_size", desc: "请求主体缓冲区大小", fmt: formatSize },
+          {
+            key: "gzip_comp_level",
+            desc: "压缩率（1-9）",
+            fmt: function (v) {
+              return v;
+            },
+          },
+          {
+            key: "client_max_body_size",
+            desc: "最大上传文件大小",
+            fmt: formatSize,
+          },
+          {
+            key: "server_names_hash_bucket_size",
+            desc: "服务器名字 hash 表大小",
+            fmt: formatSize,
+          },
+          {
+            key: "client_header_buffer_size",
+            desc: "客户端请求头 buffer 大小",
+            fmt: formatSize,
+          },
+          {
+            key: "client_body_buffer_size",
+            desc: "请求主体缓冲区大小",
+            fmt: formatSize,
+          },
         ];
 
         var PERF_PATTERNS = {
@@ -2411,7 +2732,9 @@
           Array.prototype.forEach.call(inputs, function (input) {
             var key = input.getAttribute("data-perf-input");
             var raw = String(input.value || "").trim();
-            var original = current[key] ? String(current[key].value).trim() : "";
+            var original = current[key]
+              ? String(current[key].value).trim()
+              : "";
             input.classList.remove("is-invalid");
 
             if (raw === original) return;
@@ -2465,7 +2788,10 @@
         function applyPerfVisibility() {
           els.perfGrid.hidden = !perfOpen;
           els.perfToggle.textContent = perfOpen ? "收起" : "展开";
-          els.perfToggle.setAttribute("aria-expanded", perfOpen ? "true" : "false");
+          els.perfToggle.setAttribute(
+            "aria-expanded",
+            perfOpen ? "true" : "false",
+          );
         }
 
         function togglePerf() {
@@ -2474,6 +2800,18 @@
           try {
             localStorage.setItem("nginx.perf.v2", perfOpen ? "1" : "0");
           } catch (e) {}
+        }
+
+        function loadAppVersion() {
+          request("/api/version")
+            .then(function (data) {
+              var v = data && data.version ? String(data.version) : "";
+              if (!v) return;
+              els.appVersionChip.hidden = false;
+              els.appVersionChip.textContent = "系统版本/" + v;
+              els.appVersionChip.title = "系统版本";
+            })
+            .catch(function () {});
         }
 
         function renderVersion(s) {
@@ -2501,7 +2839,8 @@
 
           if (!s.known) {
             dot.className = "dot dot-unknown";
-            text.textContent = state.listStatus === "error" ? "服务不可达" : "状态未知";
+            text.textContent =
+              state.listStatus === "error" ? "服务不可达" : "状态未知";
           } else if (s.running) {
             dot.className = "dot dot-run";
             text.textContent = "运行中";
@@ -2658,9 +2997,14 @@
           }
 
           if (state.listStatus === "error" && state.files.length === 0) {
-            renderListNote("列表加载失败", state.listError, "重新加载", function () {
-              loadFiles({ autoSelect: true });
-            });
+            renderListNote(
+              "列表加载失败",
+              state.listError,
+              "重新加载",
+              function () {
+                loadFiles({ autoSelect: true });
+              },
+            );
             els.fileCount.textContent = "—";
             return;
           }
@@ -2670,7 +3014,8 @@
             return !q || f.name.toLowerCase().indexOf(q) > -1;
           });
           var mainVisible =
-            state.mainFile && (!q || state.mainFile.name.toLowerCase().indexOf(q) > -1);
+            state.mainFile &&
+            (!q || state.mainFile.name.toLowerCase().indexOf(q) > -1);
 
           if (mainVisible) {
             appendSection("主配置");
@@ -2686,14 +3031,21 @@
 
           if (!mainVisible && visible.length === 0) {
             if (state.files.length === 0 && !state.mainFile) {
-              renderListNote("暂无配置文件", "conf.d 目录下还没有 .conf 文件", "新建配置", createFile);
+              renderListNote(
+                "暂无配置文件",
+                "conf.d 目录下还没有 .conf 文件",
+                "新建配置",
+                createFile,
+              );
             } else {
               renderListNote("没有匹配结果", "调整搜索关键词试试", null, null);
             }
           }
 
           els.fileCount.textContent =
-            (q ? visible.length + " / " + state.files.length : state.files.length) +
+            (q
+              ? visible.length + " / " + state.files.length
+              : state.files.length) +
             " 个文件" +
             (state.mainFile ? " · 主配置" : "");
         }
@@ -2714,7 +3066,8 @@
               renderFiles();
               loadPerformance();
               if (options.autoSelect && !state.active) {
-                if (state.files.length > 0) openFile(state.files[0].name, "file");
+                if (state.files.length > 0)
+                  openFile(state.files[0].name, "file");
                 else if (state.mainFile) openFile(state.mainFile.name, "main");
               }
             })
@@ -2732,25 +3085,33 @@
 
         var TOKEN_RE = new RegExp(
           "(#[^\\n]*)" +
-            '|("(?:[^"\\\\\\n]|\\\\.)*"|\'(?:[^\'\\\\\\n]|\\\\.)*\')' +
-            "|(\\b(?:" + NGINX_KEYWORDS + ")\\b)" +
+            "|(\"(?:[^\"\\\\\\n]|\\\\.)*\"|'(?:[^'\\\\\\n]|\\\\.)*')" +
+            "|(\\b(?:" +
+            NGINX_KEYWORDS +
+            ")\\b)" +
             "|(\\$[A-Za-z_][A-Za-z0-9_]*)" +
             "|(\\b\\d+(?:\\.\\d+)?(?:[kKmMgG])?\\b)" +
             "|([{};])",
-          "g"
+          "g",
         );
 
         function highlightSource(code) {
           var escaped = escapeHtml(code);
-          return escaped.replace(TOKEN_RE, function (match, comment, str, keyword, variable, num, punct) {
-            if (comment) return '<span class="tok-comment">' + comment + "</span>";
-            if (str) return '<span class="tok-string">' + str + "</span>";
-            if (keyword) return '<span class="tok-key">' + keyword + "</span>";
-            if (variable) return '<span class="tok-var">' + variable + "</span>";
-            if (num) return '<span class="tok-num">' + num + "</span>";
-            if (punct) return '<span class="tok-punct">' + punct + "</span>";
-            return match;
-          });
+          return escaped.replace(
+            TOKEN_RE,
+            function (match, comment, str, keyword, variable, num, punct) {
+              if (comment)
+                return '<span class="tok-comment">' + comment + "</span>";
+              if (str) return '<span class="tok-string">' + str + "</span>";
+              if (keyword)
+                return '<span class="tok-key">' + keyword + "</span>";
+              if (variable)
+                return '<span class="tok-var">' + variable + "</span>";
+              if (num) return '<span class="tok-num">' + num + "</span>";
+              if (punct) return '<span class="tok-punct">' + punct + "</span>";
+              return match;
+            },
+          );
         }
 
         function renderCode(code) {
@@ -2761,11 +3122,13 @@
             gutterHtml += "<span>" + (i + 1) + "</span>";
           }
           els.gutterInner.innerHTML = gutterHtml;
-          els.gutter.style.width = Math.max(2, String(lines.length).length) * 8 + 40 + "px";
+          els.gutter.style.width =
+            Math.max(2, String(lines.length).length) * 8 + 40 + "px";
 
           els.highlight.innerHTML = highlightSource(code) + "\n";
 
-          els.statInfo.textContent = lines.length + " 行 · " + formatBytes(byteLength(code));
+          els.statInfo.textContent =
+            lines.length + " 行 · " + formatBytes(byteLength(code));
           syncScroll();
           updateCursor();
         }
@@ -2773,7 +3136,8 @@
         function syncScroll() {
           els.highlight.scrollTop = els.code.scrollTop;
           els.highlight.scrollLeft = els.code.scrollLeft;
-          els.gutterInner.style.transform = "translateY(" + -els.code.scrollTop + "px)";
+          els.gutterInner.style.transform =
+            "translateY(" + -els.code.scrollTop + "px)";
         }
 
         function updateCursor() {
@@ -2794,7 +3158,8 @@
           els.dirtyBadge.hidden = !state.dirty;
           els.btnSave.disabled = !state.dirty || state.busy === "save";
           els.btnSave.classList.toggle("is-busy", state.busy === "save");
-          els.btnDelete.hidden = state.activeKind === "main" || state.activeKind === "draft";
+          els.btnDelete.hidden =
+            state.activeKind === "main" || state.activeKind === "draft";
           els.btnDelete.disabled = !!state.busy || state.editorLoading;
         }
 
@@ -2812,7 +3177,13 @@
 
         function openFile(name, kind, force) {
           kind = kind || "file";
-          if (!force && name === state.active && state.activeKind === kind && !state.editorLoading) return;
+          if (
+            !force &&
+            name === state.active &&
+            state.activeKind === kind &&
+            !state.editorLoading
+          )
+            return;
 
           var proceed = function () {
             state.active = name;
@@ -2849,7 +3220,10 @@
                 els.editorLoading.hidden = true;
                 updateChrome();
 
-                if (window.matchMedia && window.matchMedia("(min-width: 881px)").matches) {
+                if (
+                  window.matchMedia &&
+                  window.matchMedia("(min-width: 881px)").matches
+                ) {
                   els.code.focus();
                   els.code.setSelectionRange(0, 0);
                   updateCursor();
@@ -2878,7 +3252,9 @@
           return openDialog({
             title: "放弃未保存的改动？",
             message:
-              "“" + (state.active || "") + "” 还有未保存的修改，切换文件后这些改动将会丢失。",
+              "“" +
+              (state.active || "") +
+              "” 还有未保存的修改，切换文件后这些改动将会丢失。",
             confirmText: "放弃改动",
             cancelText: "继续编辑",
             danger: true,
@@ -2910,7 +3286,12 @@
           var isMain = state.activeKind === "main";
           var isDraft = state.activeKind === "draft";
 
-          if (isDraft && state.files.some(function (f) { return f.name === name; })) {
+          if (
+            isDraft &&
+            state.files.some(function (f) {
+              return f.name === name;
+            })
+          ) {
             toast(name + " 已存在", "error");
             return;
           }
@@ -2923,7 +3304,12 @@
               state.savedContent = content;
               state.dirty = false;
               if (isDraft) state.activeKind = "file";
-              toast(name + (isDraft ? " 已创建" : " 已保存") + (isMain ? "，重载后生效" : ""), "success");
+              toast(
+                name +
+                  (isDraft ? " 已创建" : " 已保存") +
+                  (isMain ? "，重载后生效" : ""),
+                "success",
+              );
               return loadFiles();
             })
             .catch(function (err) {
@@ -2936,7 +3322,8 @@
         }
 
         function deleteFile() {
-          if (!state.active || state.busy || state.activeKind !== "file") return;
+          if (!state.active || state.busy || state.activeKind !== "file")
+            return;
           var name = state.active;
           openDialog({
             title: "删除配置文件",
@@ -2959,7 +3346,8 @@
                 return loadFiles();
               })
               .then(function () {
-                if (state.files.length > 0) openFile(state.files[0].name, "file");
+                if (state.files.length > 0)
+                  openFile(state.files[0].name, "file");
                 else if (state.mainFile) openFile(state.mainFile.name, "main");
               })
               .catch(function (err) {
@@ -2990,8 +3378,14 @@
               toast("文件名不能包含路径分隔符", "error");
               return;
             }
-            if (!/^[A-Za-z0-9_][A-Za-z0-9._-]*$/.test(name) || name.indexOf("..") !== -1) {
-              toast("文件名需以字母、数字或下划线开头，且不能包含“..”", "error");
+            if (
+              !/^[A-Za-z0-9_][A-Za-z0-9._-]*$/.test(name) ||
+              name.indexOf("..") !== -1
+            ) {
+              toast(
+                "文件名需以字母、数字或下划线开头，且不能包含“..”",
+                "error",
+              );
               return;
             }
             if (!/\.conf$/i.test(name)) name += ".conf";
@@ -3024,7 +3418,10 @@
           updateChrome();
           renderFiles();
 
-          if (window.matchMedia && window.matchMedia("(min-width: 881px)").matches) {
+          if (
+            window.matchMedia &&
+            window.matchMedia("(min-width: 881px)").matches
+          ) {
             els.code.focus();
             els.code.setSelectionRange(0, 0);
             updateCursor();
@@ -3035,7 +3432,8 @@
         function powerAction(kind) {
           if (state.busy) return;
           setBusy(kind);
-          var label = kind === "start" ? "启动" : kind === "stop" ? "停止" : "重载";
+          var label =
+            kind === "start" ? "启动" : kind === "stop" ? "停止" : "重载";
           API[kind]()
             .then(function () {
               toast("Nginx " + label + "指令已执行", "success");
@@ -3165,6 +3563,7 @@
         applyPerfVisibility();
         renderStatus();
         renderFiles();
+        loadAppVersion();
         loadFiles({ autoSelect: true });
         refreshStatus(true);
 
@@ -3177,6 +3576,7 @@
     <!--
       后端接口契约（在 app/server/routes 中实现，conf.d 目录自行解析）
       ------------------------------------------------------------------
+      GET    /api/version                 → { version: string }   // 应用版本，来自 TRIM_APPVER
       GET    /api/status                  → { running: boolean, pid?: number, version?: string }
       GET    /api/load                    → { stub: {active,accepts,handled,requests,reading,writing,waiting}|null,
                                               process: {workers,cpu,memory}|null }

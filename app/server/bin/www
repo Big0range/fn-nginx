@@ -41,17 +41,17 @@ if (socketPath) {
   // 上次进程退出可能残留 socket 文件，不清理会 EADDRINUSE
   try {
     fs.unlinkSync(socketPath);
-  } catch (e) {}
+  } catch (e) { }
 
   server.listen(socketPath, function () {
     // 网关与应用的运行用户可能不同，连接 Unix Socket 需要写权限
     try {
       fs.chmodSync(socketPath, 0o666);
-    } catch (e) {}
+    } catch (e) { }
     console.log('Gateway listening on ' + socketPath);
   });
 } else {
-  server.listen(port);
+  server.listen(port, '127.0.0.1');
 }
 
 /**
