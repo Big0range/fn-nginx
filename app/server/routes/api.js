@@ -232,7 +232,7 @@ router.get(
   })
 );
 
-// 回滚到某个历史版本（回滚前的当前内容也会保留在历史中）
+// 回滚到某个历史版本（回滚后的内容就是该历史版本，不重复记录；回滚前内容不在历史中时才补备份）
 router.post(
   '/history/restore',
   wrap(async function (req, res) {
@@ -247,7 +247,7 @@ router.post(
       var before = await readTextMaybe(file);
       var checked = await writeConfigWithCheck(file, content);
       await recordHistory(function () {
-        return history.recordWrite(target.kind, target.name, before, content, 'restore');
+        return history.recordRestore(target.kind, target.name, before, content);
       });
       return checked;
     });

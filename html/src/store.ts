@@ -1071,7 +1071,7 @@ function restoreHistory(id: string): Promise<void> {
   if (!item) return Promise.resolve()
   return openDialog({
     title: '回滚配置版本',
-    message: `确定将 “${name}” 回滚到 ${formatHistoryTime(item.createdAt)} 的版本吗？当前内容会先记入历史记录，未保存的修改将被覆盖。`,
+    message: `确定将 “${name}” 回滚到 ${formatHistoryTime(item.createdAt)} 的版本吗？当前未保存的修改将被覆盖。`,
     confirmText: '回滚',
     danger: true,
   }).then((res) => {

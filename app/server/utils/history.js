@@ -134,6 +134,54 @@ async function recordDelete(kind, name, content) {
   return record(kind, name, content, 'delete');
 }
 
+function normalizeText(text) {
+  return String(text == null ? '' : text).replace(/\r\n/g, '\n');
+}
+
+async function hasContent(kind, name, content) {
+  var dir = targetDir(kind, name);
+  var names;
+  try {
+    names = (await fs.promises.readdir(dir)).filter(function (n) {
+      return /\.json$/i.test(n);
+    });
+  } catch (e) {
+    if (e.code === 'ENOENT') return false;
+    throw e;
+  }
+  var target = normalizeText(content);
+  for (var i = 0; i < names.length; i++) {
+    try {
+      var record = JSON.parse(await fs.promises.readFile(path.join(dir, names[i]), 'utf8'));
+      if (record && normalizeText(record.content) === target) return true;
+    } catch (e) {
+      /* 跳过损坏的记录文件 */
+    }
+  }
+  return false;
+}
+
+/**
+ * 回滚后的内容即所选历史版本，已经存在于历史中，无需再写一条重复快照。
+ * 仅当回滚前的内容不在历史中（例如文件被外部手工改过）时补一份备份。
+ */
+async function recordRestore(kind, name, before, after) {
+  var beforeText = before == null ? null : String(before);
+  var afterText = after == null ? '' : String(after);
+  if (beforeText === null || beforeText === afterText) return null;
+  if (await hasContent(kind, name, beforeText)) return null;
+  return record(kind, name, beforeText, 'backup');
+}
+
+async function readCurrent(kind, name) {
+  var file = kind === 'main' ? config.NGINX_C : path.join(config.NGINX_D, name);
+  try {
+    return normalizeText(await fs.promises.readFile(file, 'utf8'));
+  } catch (e) {
+    return null;
+  }
+}
+
 async function list(kind, name) {
   var dir = targetDir(kind, name);
   var names;
@@ -145,20 +193,33 @@ async function list(kind, name) {
     if (e.code === 'ENOENT') return [];
     throw e;
   }
-  var items = [];
+  var records = [];
   for (var i = 0; i < names.length; i++) {
     try {
       var parsed = JSON.parse(await fs.promises.readFile(path.join(dir, names[i]), 'utf8'));
-      if (parsed && parsed.id) items.push(toMeta(parsed));
+      if (parsed && parsed.id) {
+        records.push({ meta: toMeta(parsed), content: normalizeText(parsed.content) });
+      }
     } catch (e) {
       /* 跳过损坏的记录文件 */
     }
   }
-  items.sort(function (a, b) {
-    if (a.createdAt !== b.createdAt) return a.createdAt < b.createdAt ? 1 : -1;
-    return a.id < b.id ? 1 : -1;
+  records.sort(function (a, b) {
+    if (a.meta.createdAt !== b.meta.createdAt) return a.meta.createdAt < b.meta.createdAt ? 1 : -1;
+    return a.meta.id < b.meta.id ? 1 : -1;
   });
-  return items;
+  var currentText = await readCurrent(kind, name);
+  var marked = false;
+  return records.map(function (item) {
+    var meta = item.meta;
+    if (!marked && currentText !== null && item.content === currentText) {
+      meta.current = true;
+      marked = true;
+    } else {
+      meta.current = false;
+    }
+    return meta;
+  });
 }
 
 async function get(kind, name, id) {
@@ -199,6 +260,7 @@ module.exports = {
   record: record,
   recordWrite: recordWrite,
   recordDelete: recordDelete,
+  recordRestore: recordRestore,
   list: list,
   get: get,
 };

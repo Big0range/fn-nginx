@@ -193,6 +193,8 @@ export interface HistoryItem {
   action: HistoryAction
   createdAt: string
   size: number
+  /** 该版本内容是否与当前生效文件一致 */
+  current?: boolean
 }
 
 export interface HistoryDetail extends HistoryItem {

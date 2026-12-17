@@ -355,6 +355,7 @@ export function normalizeHistoryList(payload: unknown): HistoryItem[] {
       action: String(o.action || 'update'),
       createdAt: String(o.createdAt || ''),
       size: typeof o.size === 'number' ? o.size : 0,
+      current: o.current === true,
     })
   })
   out.sort((a, b) => {

@@ -11,6 +11,7 @@ const ACTION_META: Record<string, { label: string; type: TagType }> = {
   create: { label: '创建', type: 'success' },
   update: { label: '保存修改', type: 'info' },
   performance: { label: '性能调整', type: 'primary' },
+  backup: { label: '回滚前备份', type: 'default' },
   restore: { label: '回滚恢复', type: 'warning' },
   delete: { label: '删除前备份', type: 'error' },
 }
@@ -68,7 +69,7 @@ function formatSize(size: number): string {
     <div v-else class="history-layout">
       <div class="history-list">
         <div
-          v-for="(item, idx) in s.historyItems"
+          v-for="item in s.historyItems"
           :key="item.id"
           class="history-row"
           :class="{ 'is-active': s.historyPreviewId === item.id }"
@@ -83,7 +84,7 @@ function formatSize(size: number): string {
             >
               {{ actionLabel(item.action) }}
             </NTag>
-            <span v-if="idx === 0" class="history-latest">最新</span>
+            <span v-if="item.current" class="history-latest">当前</span>
             <span class="history-size">{{ formatSize(item.size) }}</span>
           </div>
           <div class="history-row-actions">
