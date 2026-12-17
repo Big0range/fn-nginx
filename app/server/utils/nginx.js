@@ -14,8 +14,10 @@
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
+const https = require('https');
 const { execFile } = require('child_process');
 const { NGINX, NGINX_P, NGINX_C, NGINX_D } = require('../config');
+const sites = require('./sites');
 
 const EXEC_TIMEOUT = 15000;
 const UI_IS_WIN = process.platform === 'win32';
@@ -242,53 +244,139 @@ function execCommand(cmd, args, timeout) {
   });
 }
 
-function isConfFile(name) {
-  return name.charAt(0) !== '.' && /\.conf$/i.test(name);
-}
+// 解析配置树中包含 stub_status 的 server 块，得到请求目标（路径 / Host / 端口 / 是否 TLS）
+function stubTargetsFromConfig() {
+  var targets = [];
+  var seen = {};
 
-// 读取主配置 + conf.d，用于定位 stub_status 的端口与路径
-function configText() {
-  var parts = [];
-  try {
-    parts.push(fs.readFileSync(NGINX_C, 'utf8'));
-  } catch (e) {}
-  try {
-    fs.readdirSync(NGINX_D)
-      .filter(isConfFile)
-      .forEach(function (name) {
-        try {
-          parts.push(fs.readFileSync(path.join(NGINX_D, name), 'utf8'));
-        } catch (e) {}
-      });
-  } catch (e) {}
-  return parts.join('\n');
-}
-
-function stubUrls() {
-  if (process.env.NGINX_STUB_URL) return [process.env.NGINX_STUB_URL];
-
-  var text = configText();
-  if (!/\bstub_status\b/.test(text)) return [];
-
-  var stubPath = "/nginx_status";
-  var found = text.match(/location\s+(?:=\s*)?(\/[^\s{;]+)\s*\{[^}]*\bstub_status\b/);
-  if (found && /^\/[A-Za-z0-9._\-\/]+$/.test(found[1])) stubPath = found[1];
-
-  var ports = [];
-  var re = /^\s*listen\s+([^\s;]+)/gm;
-  var m;
-  while ((m = re.exec(text))) {
-    var hit = m[1].match(/(\d{1,5})\s*$/);
-    if (hit && ports.indexOf(hit[1]) === -1) ports.push(hit[1]);
+  function addTarget(address, port, stubPath, ssl, hostHeader) {
+    if (port == null) return;
+    var host = '127.0.0.1';
+    if (address && address !== '*' && address !== '0.0.0.0' && address !== '::' && address !== '[::]') {
+      host = address === 'localhost' ? '127.0.0.1' : address;
+      if (host.charAt(0) === '[' && host.charAt(host.length - 1) === ']') {
+        host = host.slice(1, -1);
+      }
+    }
+    var key = host + '|' + port + '|' + stubPath + '|' + (hostHeader || '') + '|' + (ssl ? 's' : '');
+    if (seen[key]) return;
+    seen[key] = true;
+    targets.push({ host: host, port: port, path: stubPath, ssl: !!ssl, hostHeader: hostHeader });
   }
-  if (!ports.length) ports.push("80");
 
-  return ports.map(function (port) {
-    return "http://127.0.0.1:" + port + stubPath;
+  sites.readConfigFiles({ followIncludes: true }).forEach(function (fileInfo) {
+    var tree = sites.parseConfig(fileInfo.content);
+
+    (function visit(node) {
+      (node.children || []).forEach(function (child) {
+        if (child.name === 'server' && child.children) {
+          var stubPath = null;
+          var hasStub = false;
+
+          (function scan(n, locPath) {
+            (n.children || []).forEach(function (c) {
+              if (c.children) {
+                var nextPath = locPath;
+                if (c.name === 'location' && c.args && c.args.length) {
+                  var args = c.args;
+                  var p = args[0];
+                  if (/^(?:=|~\*?|\^~)$/.test(p) && args[1]) p = args[1];
+                  if (p && p.charAt(0) === '/' && !/[\^$*]/.test(p)) nextPath = p;
+                }
+                scan(c, nextPath);
+              } else if (c.name === 'stub_status') {
+                hasStub = true;
+                if (stubPath === null) stubPath = locPath;
+              }
+            });
+          })(child, '/');
+
+          if (hasStub) {
+            var listens = [];
+            var hostHeader = null;
+            (child.children || []).forEach(function (c) {
+              if (c.children) return;
+              var args = c.args || [];
+              if (c.name === 'listen' && args.length) {
+                listens.push(sites.parseListen(args[0], args.slice(1)));
+              } else if (c.name === 'server_name' && !hostHeader) {
+                for (var i = 0; i < args.length; i++) {
+                  var name = args[i];
+                  if (name && name !== '_' && name.indexOf('~') !== 0 && name.charAt(0) !== '*') {
+                    hostHeader = name;
+                    break;
+                  }
+                }
+              }
+            });
+            if (!listens.length) {
+              listens.push({ address: '*', port: 80, ssl: false });
+            }
+            listens.forEach(function (l) {
+              if (l.address === 'unix') return;
+              addTarget(l.address, l.port != null ? l.port : 80, stubPath || '/', l.ssl, hostHeader);
+            });
+          }
+          return;
+        }
+        if (child.children) visit(child);
+      });
+    })(tree);
   });
+
+  return targets;
 }
 
-function httpGet(url, timeout) {
+function parseStubUrl(raw) {
+  try {
+    var u = new URL(String(raw));
+    var port = u.port ? Number(u.port) : u.protocol === 'https:' ? 443 : 80;
+    return {
+      host: u.hostname.replace(/^\[|\]$/g, ''),
+      port: port,
+      path: (u.pathname || '/') + (u.search || ''),
+      ssl: u.protocol === 'https:',
+      hostHeader: null,
+    };
+  } catch (e) {
+    return null;
+  }
+}
+
+function formatTarget(t) {
+  return (t.ssl ? 'https' : 'http') + '://' + (t.host.indexOf(':') !== -1 ? '[' + t.host + ']' : t.host) + ':' + t.port + t.path;
+}
+
+// 检测内置 nginx 是否编译了 http_stub_status_module（stub_status 不是 nginx 默认模块）
+var stubModulePromise = null;
+
+function detectStubModuleFromText(text) {
+  var m = String(text || '').match(/configure arguments:([^\r\n\x00]*)/);
+  if (!m) return null;
+  return /(?:^|\s)--with-http_stub_status_module(?:\s|$)/.test(m[1]);
+}
+
+function hasStubModule() {
+  if (!stubModulePromise) {
+    stubModulePromise = run(['-V'])
+      .then(function (result) {
+        return detectStubModuleFromText(String(result.stderr || '') + '\n' + String(result.stdout || ''));
+      })
+      .catch(function () {
+        return fs.promises
+          .readFile(NGINX, 'latin1')
+          .then(function (buf) {
+            return detectStubModuleFromText(buf);
+          })
+          .catch(function () {
+            return null;
+          });
+      });
+  }
+  return stubModulePromise;
+}
+
+function httpGet(target, timeout) {
   return new Promise(function (resolve) {
     var settled = false;
     function done(value) {
@@ -297,25 +385,52 @@ function httpGet(url, timeout) {
         resolve(value);
       }
     }
-    var req = http.get(url, { timeout: timeout || 1500 }, function (res) {
-      var body = "";
-      res.setEncoding("utf8");
-      res.on("data", function (chunk) {
-        body += chunk;
-      });
-      res.on("end", function () {
-        done(res.statusCode === 200 ? body : null);
-      });
-      res.on("error", function () {
-        done(null);
-      });
-    });
+    var headers = {};
+    if (target.hostHeader) {
+      headers.Host =
+        target.hostHeader +
+        (target.port && target.port !== 80 && target.port !== 443 ? ':' + target.port : '');
+    }
+    var client = target.ssl ? https : http;
+    var req;
+    try {
+      req = client.get(
+        {
+          host: target.host,
+          port: target.port,
+          path: target.path,
+          headers: headers,
+          timeout: timeout || 1500,
+          rejectUnauthorized: false,
+        },
+        function (res) {
+          var body = "";
+          res.setEncoding("utf8");
+          res.on("data", function (chunk) {
+            body += chunk;
+          });
+          res.on("end", function () {
+            done({
+              ok: res.statusCode === 200,
+              statusCode: res.statusCode,
+              body: body,
+            });
+          });
+          res.on("error", function (err) {
+            done({ ok: false, error: err && err.message ? err.message : "响应错误" });
+          });
+        }
+      );
+    } catch (e) {
+      done({ ok: false, error: e && e.message ? e.message : "请求失败" });
+      return;
+    }
     req.on("timeout", function () {
       req.destroy();
-      done(null);
+      done({ ok: false, error: "请求超时" });
     });
-    req.on("error", function () {
-      done(null);
+    req.on("error", function (err) {
+      done({ ok: false, error: err && err.message ? err.message : "连接失败" });
     });
   });
 }
@@ -338,16 +453,62 @@ function parseStubStatus(text) {
   };
 }
 
+// 返回 { stub, reason, detail }；reason 用于前端区分失败原因
 async function readStubStatus() {
-  var urls = stubUrls();
-  for (var i = 0; i < urls.length; i++) {
-    var body = await httpGet(urls[i], 1500);
-    if (body) {
-      var parsed = parseStubStatus(body);
-      if (parsed) return parsed;
+  var targets;
+  if (process.env.NGINX_STUB_URL) {
+    var custom = parseStubUrl(process.env.NGINX_STUB_URL);
+    targets = custom ? [custom] : [];
+  } else {
+    targets = stubTargetsFromConfig();
+  }
+
+  if (!targets.length) {
+    var moduleAvailable = await hasStubModule();
+    if (!process.env.NGINX_STUB_URL && moduleAvailable === false) {
+      return {
+        stub: null,
+        reason: "module-missing",
+        detail: "内置 Nginx 未使用 --with-http_stub_status_module 编译",
+      };
+    }
+    return {
+      stub: null,
+      reason: "not-configured",
+      detail: process.env.NGINX_STUB_URL ? "NGINX_STUB_URL 格式无效" : "",
+    };
+  }
+
+  var failures = [];
+  for (var i = 0; i < targets.length; i++) {
+    var result = await httpGet(targets[i], 1500);
+    var label = formatTarget(targets[i]);
+    if (result.ok) {
+      var parsed = parseStubStatus(result.body);
+      if (parsed) {
+        return { stub: parsed, reason: "ok", detail: "" };
+      }
+      failures.push(label + " 返回内容无法解析");
+    } else if (result.statusCode) {
+      failures.push(label + " 返回 HTTP " + result.statusCode);
+    } else {
+      failures.push(label + "：" + (result.error || "无法连接"));
     }
   }
-  return null;
+
+  var moduleOk = await hasStubModule();
+  if (!process.env.NGINX_STUB_URL && moduleOk === false) {
+    return {
+      stub: null,
+      reason: "module-missing",
+      detail: "内置 Nginx 未使用 --with-http_stub_status_module 编译",
+    };
+  }
+  return {
+    stub: null,
+    reason: "unreachable",
+    detail: failures.slice(0, 3).join("；"),
+  };
 }
 
 // worker 进程数量 / CPU / 常驻内存（Linux 通过 ps 采集）
@@ -383,7 +544,12 @@ async function readWorkers() {
 
 async function load() {
   const results = await Promise.all([readStubStatus(), readWorkers()]);
-  return { stub: results[0], process: results[1] };
+  return {
+    stub: results[0].stub,
+    process: results[1],
+    stubReason: results[0].reason,
+    stubDetail: results[0].detail || '',
+  };
 }
 
 /* ------------------------------ 性能参数 ------------------------------ */

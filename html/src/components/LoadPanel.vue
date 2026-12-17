@@ -25,7 +25,22 @@ const metrics = computed(() => {
 
 const loadTitle = computed(() => {
   if (!s.status.running) return 'Nginx 未运行，暂无负载数据'
+  if (s.loadLoading && !s.load) return ''
   if (s.load?.stub) return ''
+  const reason = s.load?.stubReason
+  if (reason === 'module-missing') {
+    return '当前内置 Nginx 未编译 http_stub_status_module 模块，无法获取连接与请求统计；worker 数据来自 Linux ps'
+  }
+  if (reason === 'not-configured') {
+    return '配置中未启用 stub_status，连接与请求数据不可用；worker 数据依赖 Linux ps'
+  }
+  if (reason === 'unreachable') {
+    return (
+      '已配置 stub_status 但访问失败' +
+      (s.load?.stubDetail ? '（' + s.load.stubDetail + '）' : '') +
+      '；worker 数据依赖 Linux ps'
+    )
+  }
   return '未检测到 stub_status，连接与请求数据不可用；worker 数据依赖 Linux ps'
 })
 </script>

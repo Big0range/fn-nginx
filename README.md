@@ -121,7 +121,8 @@ npm start          # node ./bin/www
 
 ## 负载数据说明
 
-- 连接与请求统计依赖 `stub_status`。在主配置或站点配置中添加：
+- 连接与请求统计依赖 Nginx 的 `stub_status` 模块（`http_stub_status_module`）。**该模块不是 Nginx 默认编译项**，当前仓库自带的 `app/server/nginx/sbin/nginx`（1.16.1）未使用 `--with-http_stub_status_module` 编译，因此连接与请求数据不可用，面板会明确提示模块缺失。需要使用该统计时，请自行编译包含 `--with-http_stub_status_module` 的 Nginx 并替换二进制。
+- 二进制支持该模块后，在主配置或站点配置中添加：
 
 ```nginx
 location = /nginx_status {
@@ -131,9 +132,9 @@ location = /nginx_status {
 }
 ```
 
-后端会自动从配置中解析 `stub_status` 所在 location 的路径与 `listen` 端口并请求 `127.0.0.1`；也可用 `NGINX_STUB_URL` 指定。未配置时对应项显示 `—`。
+后端会从主配置和 `conf.d`（含 `include` 引入的文件）中解析 `stub_status` 所在 server 块的 location 路径、`listen` 端口 / 地址与 `server_name` 并请求对应地址；也可用环境变量 `NGINX_STUB_URL` 直接指定地址。未配置或访问失败时面板会显示对应原因。
 
-- worker 数量 / CPU / 内存通过 `ps` 汇总 `nginx: worker process`，仅在 Linux 下可用。
+- worker 数量 / CPU / 内存通过 `ps` 汇总 `nginx: worker process`，仅在 Linux 下可用，不依赖 `stub_status`。
 
 ## 构建与部署
 

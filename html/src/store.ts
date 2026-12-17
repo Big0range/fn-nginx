@@ -76,6 +76,7 @@ interface AppState {
   editorToken: number
   status: StatusInfo
   load: LoadData | null
+  loadLoading: boolean
   loadUpdatedAt: string
   performance: PerfItem[] | null
   perfLoading: boolean
@@ -150,6 +151,7 @@ const state = reactive<AppState>({
   editorToken: 0,
   status: { known: false, running: false, pid: null, version: null },
   load: null,
+  loadLoading: false,
   loadUpdatedAt: '',
   performance: null,
   perfLoading: false,
@@ -269,8 +271,10 @@ function setBusy(which: BusyKind): void {
 function fetchLoad(): Promise<void> {
   if (!state.status.running) {
     state.load = null
+    state.loadLoading = false
     return Promise.resolve()
   }
+  state.loadLoading = true
   return API.load()
     .then((data) => {
       state.load = data as LoadData
@@ -278,6 +282,9 @@ function fetchLoad(): Promise<void> {
     })
     .catch(() => {
       state.load = null
+    })
+    .then(() => {
+      state.loadLoading = false
     })
 }
 

@@ -31,9 +31,14 @@ export interface LoadProcess {
   memory: number
 }
 
+/** stub_status 不可用的原因 */
+export type StubReason = 'ok' | 'module-missing' | 'not-configured' | 'unreachable'
+
 export interface LoadData {
   stub: LoadStub | null
   process: LoadProcess | null
+  stubReason?: StubReason
+  stubDetail?: string
 }
 
 /** /api/performance 单项 */

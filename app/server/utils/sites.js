@@ -462,6 +462,8 @@ function getLogSources() {
 
 module.exports = {
   parseConfig: parseConfig,
+  parseListen: parseListen,
+  readConfigFiles: readConfigFiles,
   getOverview: getOverview,
   getLogSources: getLogSources,
 };
