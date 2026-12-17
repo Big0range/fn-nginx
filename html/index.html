@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f4f3ef" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%230d7a4e'/%3E%3Cpath d='M6 18V6l12 12V6' fill='none' stroke='white' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"
+    />
+    <title>Nginx · 配置管理</title>
+    <style>
+      /* 首屏骨架，避免 JS 加载前的白屏闪烁；挂载后由 Vue 接管 */
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #f4f3ef;
+        font-family:
+          -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+          "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+      }
+      #app:empty::after {
+        content: "";
+        position: absolute;
+        top: 40%;
+        left: 50%;
+        width: 22px;
+        height: 22px;
+        margin: -11px;
+        border-radius: 50%;
+        border: 2px solid rgba(13, 122, 78, 0.25);
+        border-top-color: #0d7a4e;
+        animation: boot-spin 0.8s linear infinite;
+      }
+      @keyframes boot-spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <noscript>
+      <div style="padding: 24px; font-family: sans-serif">
+        该页面需要启用 JavaScript。
+      </div>
+    </noscript>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -3,6 +3,8 @@ var fs = require('fs');
 var path = require('path');
 var config = require('../config');
 var nginx = require('../utils/nginx');
+var logUtil = require('../utils/log');
+var sites = require('../utils/sites');
 
 var router = express.Router();
 
@@ -53,9 +55,105 @@ function wrap(fn) {
   };
 }
 
+// 配置写入串行化，避免校验与回滚期间被并发写覆盖
+var writeLock = Promise.resolve();
+function serialized(fn) {
+  var run = writeLock.then(fn, fn);
+  writeLock = run.then(
+    function () {},
+    function () {}
+  );
+  return run;
+}
+
+function syntaxError(message, status) {
+  var err = new Error(message);
+  err.status = status || 422;
+  return err;
+}
+
+/**
+ * 保存前语法校验：
+ *  1. 跨平台基础检查（引号 / 花括号配对）
+ *  2. Linux 下写入候选内容后执行 nginx -t；失败则回滚原文件并抛 422
+ */
+async function writeConfigWithCheck(file, content) {
+  var basic = nginx.basicCheck(content);
+  if (!basic.ok) {
+    throw syntaxError('配置语法错误：' + basic.message);
+  }
+
+  var original = null;
+  try {
+    original = await fs.promises.readFile(file);
+  } catch (e) {
+    if (e.code !== 'ENOENT') throw e;
+  }
+
+  await fs.promises.writeFile(file, content, 'utf8');
+
+  if (!nginx.canTest()) {
+    return {
+      checked: false,
+      output: process.platform === 'win32'
+        ? 'Windows 环境无法执行 nginx -t，仅完成基础语法检查'
+        : '找不到 nginx 可执行文件，已跳过 nginx -t',
+    };
+  }
+
+  try {
+    var result = await nginx.testConfig();
+    return { checked: !!result.checked, output: result.output || '' };
+  } catch (e) {
+    // 校验失败：恢复原文件（新建文件则删除）
+    try {
+      if (original !== null) await fs.promises.writeFile(file, original);
+      else await fs.promises.unlink(file);
+    } catch (restoreErr) {
+      console.error('回滚配置失败', restoreErr);
+    }
+    throw syntaxError('配置语法校验失败，未保存：' + (e && e.message ? e.message : '未知错误'));
+  }
+}
+
 router.get('/version', (req, res) => {
   res.send({ version: process.env.TRIM_APPVER || 'dev' })
 })
+
+/* ------------------------------ 日志（尾部读取） ------------------------------ */
+
+// 只读文件末尾的若干行，避免大日志一次性载入内存。
+// query: lines=200&source=error|access
+router.get(
+  '/logs',
+  wrap(async function (req, res) {
+    var picked = logUtil.resolveFile(req.query.source);
+    var result = await logUtil.readTail(picked.file, req.query.lines);
+    res.json({
+      source: picked.key,
+      lines: result.lines,
+      totalLines: result.totalLines,
+      truncated: result.truncated,
+      exists: result.exists,
+    });
+  })
+);
+
+// 日志来源：全局 error/access + 配置中出现的站点级 access_log/error_log
+router.get(
+  '/logs/sources',
+  wrap(async function (req, res) {
+    res.json({ sources: logUtil.listSources() });
+  })
+);
+
+// 站点 / 端口总览
+router.get(
+  '/overview',
+  wrap(async function (req, res) {
+    res.json(sites.getOverview());
+  })
+);
 
 /* ------------------------------ 配置文件 CRUD ------------------------------ */
 
@@ -123,14 +221,22 @@ router.get(
   })
 );
 
-// 保存主配置
+// 保存主配置（语法校验通过后才落盘）
 router.put(
   '/main-config',
   wrap(async function (req, res) {
     var content = readContent(req);
-    await fs.promises.mkdir(path.dirname(MAIN_CONF), { recursive: true });
-    await fs.promises.writeFile(MAIN_CONF, content, 'utf8');
-    res.json({ ok: true, name: path.basename(MAIN_CONF), size: Buffer.byteLength(content, 'utf8') });
+    var result = await serialized(async function () {
+      await fs.promises.mkdir(path.dirname(MAIN_CONF), { recursive: true });
+      return writeConfigWithCheck(MAIN_CONF, content);
+    });
+    res.json({
+      ok: true,
+      name: path.basename(MAIN_CONF),
+      size: Buffer.byteLength(content, 'utf8'),
+      checked: result.checked,
+      output: result.output,
+    });
   })
 );
 
@@ -153,7 +259,7 @@ router.get(
   })
 );
 
-// 新建或覆盖配置文件
+// 新建或覆盖配置文件（语法校验通过后才保留）
 router.put(
   '/configs/:name',
   wrap(async function (req, res) {
@@ -162,10 +268,18 @@ router.put(
     var file = path.join(dir, name);
     var content = readContent(req);
 
-    await fs.promises.mkdir(dir, { recursive: true });
-    await fs.promises.writeFile(file, content, 'utf8');
+    var result = await serialized(async function () {
+      await fs.promises.mkdir(dir, { recursive: true });
+      return writeConfigWithCheck(file, content);
+    });
 
-    res.json({ ok: true, name: name, size: Buffer.byteLength(content, 'utf8') });
+    res.json({
+      ok: true,
+      name: name,
+      size: Buffer.byteLength(content, 'utf8'),
+      checked: result.checked,
+      output: result.output,
+    });
   })
 );
 
@@ -215,7 +329,11 @@ router.put(
   '/performance',
   wrap(async function (req, res) {
     var values = req.body && req.body.values;
-    res.json(await nginx.updatePerformance(values));
+    // 与配置保存共用写入锁，避免并发修改 nginx.conf 时相互覆盖
+    var result = await serialized(function () {
+      return nginx.updatePerformance(values);
+    });
+    res.json(result);
   })
 );
 

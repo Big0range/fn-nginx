@@ -1,0 +1,176 @@
+/** 配置文件列表项 / 主配置元信息 */
+export interface ConfigFile {
+  name: string
+  size?: number
+  mtime?: string | number
+}
+
+/** 后端 /api/status 归一化后的状态 */
+export interface StatusInfo {
+  known: boolean
+  running: boolean
+  pid: string | number | null
+  version: string | null
+}
+
+/** /api/load 的 stub_status 部分 */
+export interface LoadStub {
+  active: number
+  accepts: number
+  handled: number
+  requests: number
+  reading: number
+  writing: number
+  waiting: number
+}
+
+/** /api/load 的 worker 进程部分 */
+export interface LoadProcess {
+  workers: number
+  cpu: number
+  memory: number
+}
+
+export interface LoadData {
+  stub: LoadStub | null
+  process: LoadProcess | null
+}
+
+/** /api/performance 单项 */
+export interface PerfItem {
+  key: string
+  value: string
+  isDefault?: boolean
+}
+
+/** 当前打开对象的类型 */
+export type ActiveKind = 'main' | 'file' | 'draft'
+
+/** 正在执行的耗时操作 */
+export type BusyKind = 'start' | 'stop' | 'reload' | 'save' | 'delete' | null
+
+/** 列表加载状态 */
+export type ListStatus = 'loading' | 'ready' | 'error'
+
+/** 性能参数字段定义 */
+export interface PerfField {
+  key: string
+  desc: string
+  fmt: (value: string) => string
+}
+
+/** 对话框输入配置 */
+export interface DialogInput {
+  value?: string
+  placeholder?: string
+}
+
+/** 对话框下拉选项 */
+export interface DialogSelectOption {
+  label: string
+  value: string
+}
+
+/** 对话框下拉分组 */
+export interface DialogSelectGroup {
+  type: 'group'
+  key: string
+  label: string
+  children: DialogSelectOption[]
+}
+
+/** 对话框下拉选项（普通项或分组） */
+export type DialogSelectItem = DialogSelectOption | DialogSelectGroup
+
+/** 对话框下拉配置 */
+export interface DialogSelect {
+  value?: string
+  options: DialogSelectItem[]
+  /** 选项值 -> 说明文字，用于在对话框内展示当前选中项的说明 */
+  descriptions?: Record<string, string>
+}
+
+/** 对话框参数 */
+export interface DialogOptions {
+  title?: string
+  message?: string
+  input?: DialogInput
+  select?: DialogSelect
+  hint?: string
+  confirmText?: string
+  cancelText?: string
+  danger?: boolean
+}
+
+/** 对话框关闭结果 */
+export interface DialogResult {
+  ok: boolean
+  value: string | null
+  selectValue: string | null
+}
+
+/* ============================ 站点总览 ============================ */
+
+export interface SiteListen {
+  raw: string
+  address?: string
+  port: number | null
+  ssl: boolean
+  label: string
+  isDefault?: boolean
+}
+
+export interface SiteInfo {
+  id: string
+  file: string
+  kind: 'main' | 'file'
+  line: number
+  listens: SiteListen[]
+  serverNames: string[]
+  root: string
+  proxyPasses: string[]
+  ssl: boolean
+}
+
+export interface SiteConflict {
+  port: number
+  serverName: string
+  files: string[]
+  sites: Array<{ file: string; kind: 'main' | 'file'; line: number }>
+}
+
+export interface OverviewData {
+  sites: SiteInfo[]
+  conflicts: SiteConflict[]
+}
+
+/* ============================ 日志 ============================ */
+
+/** 日志来源 key（默认 error / access，另含 配置中的 access:<path>） */
+export type LogSource = string
+
+export interface LogSourceItem {
+  key: string
+  label: string
+}
+
+/** /api/logs 响应 */
+export interface LogPayload {
+  source: LogSource
+  lines: string[]
+  totalLines: number | null
+  truncated: boolean
+  exists: boolean
+}
+
+/** 保存配置接口的返回 */
+export interface WriteResult {
+  ok?: boolean
+  name?: string
+  size?: number
+  checked?: boolean
+  output?: string
+}
+
+/** 自动刷新间隔（秒） */
+export type LogInterval = 1 | 5 | 10 | 30 | 60

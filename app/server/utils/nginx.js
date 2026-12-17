@@ -119,6 +119,85 @@ async function pollUntil(check, timeout, interval) {
   return !!(await check());
 }
 
+/* ------------------------------ 配置语法校验 ------------------------------ */
+
+/** 当前环境是否具备执行 nginx -t 的条件 */
+function canTest() {
+  return !UI_IS_WIN && fs.existsSync(NGINX);
+}
+
+/** 跨平台基础语法检查：引号闭合、花括号配对、注释忽略 */
+function basicCheck(text) {
+  var src = String(text || '');
+  var depth = 0;
+  var quote = null;
+  var quoteLine = 0;
+  var line = 1;
+
+  for (var i = 0; i < src.length; i++) {
+    var ch = src[i];
+    if (quote) {
+      if (ch === '\\') {
+        if (src[i + 1] === '\n') line++;
+        i++;
+        continue;
+      }
+      if (ch === quote) quote = null;
+      if (ch === '\n') line++;
+      continue;
+    }
+    if (ch === '#') {
+      while (i < src.length && src[i] !== '\n') i++;
+      // 循环末尾的 i++ 会越过换行，这里先补上换行计数，保证报错行号准确
+      if (i < src.length) line++;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      quoteLine = line;
+      continue;
+    }
+    if (ch === '{') {
+      depth++;
+    } else if (ch === '}') {
+      depth--;
+      if (depth < 0) {
+        return { ok: false, message: '第 ' + line + ' 行有多余的 “}”' };
+      }
+    }
+    if (ch === '\n') line++;
+  }
+
+  if (quote) {
+    return { ok: false, message: '第 ' + quoteLine + ' 行开始的引号未闭合' };
+  }
+  if (depth !== 0) {
+    return { ok: false, message: '花括号未配对：缺少 ' + depth + ' 个 “}”' };
+  }
+  return { ok: true, message: '' };
+}
+
+// 运行 nginx -t（仅 Linux / 可执行环境）
+async function testConfig() {
+  if (!canTest()) {
+    return {
+      checked: false,
+      output: UI_IS_WIN
+        ? '当前为 Windows 环境，无法执行 nginx -t，仅完成基础语法检查'
+        : '找不到 nginx 可执行文件，已跳过 nginx -t',
+    };
+  }
+  try {
+    var result = await run(['-t', '-p', prefixArg(NGINX_P), '-c', NGINX_C]);
+    var output = (String(result.stderr || '') + '\n' + String(result.stdout || '')).trim();
+    return { checked: true, output: output };
+  } catch (e) {
+    var err = new Error(e && e.message ? e.message : 'nginx 语法校验失败');
+    err.status = 422;
+    throw err;
+  }
+}
+
 /* ------------------------------ 版本号 ------------------------------ */
 
 // 无法执行二进制时（如 Windows 开发环境）从二进制文件中提取版本字符串
@@ -528,6 +607,11 @@ async function updatePerformance(values) {
     }
   }
 
+  var check = basicCheck(text);
+  if (!check.ok) {
+    throw fail("配置语法错误：" + check.message, 422);
+  }
+
   await fs.promises.writeFile(NGINX_C, text, "utf8");
   return performance();
 }
@@ -629,4 +713,7 @@ module.exports = {
   load: load,
   performance: performance,
   updatePerformance: updatePerformance,
+  canTest: canTest,
+  basicCheck: basicCheck,
+  testConfig: testConfig,
 };

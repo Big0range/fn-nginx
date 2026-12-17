@@ -1,0 +1,1015 @@
+import { reactive } from 'vue'
+import {
+  API,
+  normalizeContent,
+  normalizeList,
+  normalizeLogSources,
+  normalizeLogs,
+  normalizeMain,
+  normalizeOverview,
+  normalizePerformance,
+  normalizeStatus,
+  normalizeWriteResult,
+} from './api'
+import type {
+  ActiveKind,
+  BusyKind,
+  ConfigFile,
+  DialogOptions,
+  DialogResult,
+  DialogSelectItem,
+  DialogSelectOption,
+  ListStatus,
+  LoadData,
+  LogInterval,
+  LogPayload,
+  LogSource,
+  LogSourceItem,
+  OverviewData,
+  PerfItem,
+  SiteInfo,
+  StatusInfo,
+  WriteResult,
+} from './types'
+import {
+  byteLength,
+  CONFIG_TEMPLATES,
+  FILE_TEMPLATE,
+  groupConfigTemplates,
+  PERF_PATTERNS,
+  sleep,
+} from './utils'
+
+export type ToastType = 'success' | 'error' | 'info'
+
+export interface DialogState {
+  show: boolean
+  title: string
+  message: string
+  hint: string
+  hintError: boolean
+  hasInput: boolean
+  inputValue: string
+  inputPlaceholder: string
+  hasSelect: boolean
+  selectValue: string
+  selectOptions: DialogSelectItem[]
+  selectDescriptions: Record<string, string>
+  confirmText: string
+  cancelText: string
+  danger: boolean
+}
+
+interface AppState {
+  files: ConfigFile[]
+  mainFile: ConfigFile | null
+  filter: string
+  listStatus: ListStatus
+  listError: string
+  active: string | null
+  activeKind: ActiveKind | null
+  content: string
+  savedContent: string
+  dirty: boolean
+  editorLoading: boolean
+  /** 每次切换/载入文件后递增，供编辑器重置视图与焦点（需为响应式） */
+  editorToken: number
+  status: StatusInfo
+  load: LoadData | null
+  loadUpdatedAt: string
+  performance: PerfItem[] | null
+  perfLoading: boolean
+  perfError: string
+  perfUpdatedAt: string
+  busy: BusyKind
+  appVersion: string
+  loadModalOpen: boolean
+  perfModalOpen: boolean
+  perfEditing: boolean
+  perfDraft: Record<string, string>
+  perfInvalid: Record<string, boolean>
+  perfAutoReload: boolean
+  navOpen: boolean
+  bannerVisible: boolean
+  bannerMessage: string
+  overviewModalOpen: boolean
+  overview: OverviewData | null
+  overviewLoading: boolean
+  overviewError: string
+  logModalOpen: boolean
+  logSource: LogSource
+  logSources: LogSourceItem[]
+  customLogPaths: string[]
+  logLines: number
+  logAutoRefresh: boolean
+  logInterval: LogInterval
+  logData: LogPayload | null
+  logLoading: boolean
+  logError: string
+  logToken: number
+}
+
+function readStoredFlag(key: string): boolean {
+  try {
+    return localStorage.getItem(key) === '1'
+  } catch {
+    return false
+  }
+}
+
+function writeStoredFlag(key: string, value: boolean): void {
+  try {
+    localStorage.setItem(key, value ? '1' : '0')
+  } catch {
+    /* ignore */
+  }
+}
+
+function readStoredCustomLogPaths(): string[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem('nginx.customLogPaths') || '[]')
+    if (!Array.isArray(raw)) return []
+    return raw.filter((v): v is string => typeof v === 'string' && !!v.trim())
+  } catch {
+    return []
+  }
+}
+
+const state = reactive<AppState>({
+  files: [],
+  mainFile: null,
+  filter: '',
+  listStatus: 'loading',
+  listError: '',
+  active: null,
+  activeKind: null,
+  content: '',
+  savedContent: '',
+  dirty: false,
+  editorLoading: false,
+  editorToken: 0,
+  status: { known: false, running: false, pid: null, version: null },
+  load: null,
+  loadUpdatedAt: '',
+  performance: null,
+  perfLoading: false,
+  perfError: '',
+  perfUpdatedAt: '',
+  busy: null,
+  appVersion: '',
+  loadModalOpen: false,
+  perfModalOpen: false,
+  perfEditing: false,
+  perfDraft: {},
+  perfInvalid: {},
+  perfAutoReload: readStoredFlag('nginx.perfAutoReload'),
+  navOpen: false,
+  bannerVisible: false,
+  bannerMessage: '',
+  overviewModalOpen: false,
+  overview: null,
+  overviewLoading: false,
+  overviewError: '',
+  logModalOpen: false,
+  logSource: 'error',
+  logSources: [
+    { key: 'error', label: 'Nginx 错误日志' },
+    { key: 'access', label: 'Nginx 访问日志' },
+  ],
+  customLogPaths: readStoredCustomLogPaths(),
+  logLines: 200,
+  logAutoRefresh: false,
+  logInterval: 5,
+  logData: null,
+  logLoading: false,
+  logError: '',
+  logToken: 0,
+})
+
+/* ============================ Toast ============================ */
+type NotifyHandler = (message: string, type: ToastType) => void
+let notifyHandler: NotifyHandler | null = null
+
+function registerNotifier(handler: NotifyHandler): void {
+  notifyHandler = handler
+}
+
+function toast(message: string, type: ToastType = 'success'): void {
+  if (notifyHandler) {
+    notifyHandler(message, type)
+    return
+  }
+  if (type === 'error') console.error(message)
+  else console.info(message)
+}
+
+/* ============================ Dialog ============================ */
+const dialog = reactive<DialogState>({
+  show: false,
+  title: '',
+  message: '',
+  hint: '',
+  hintError: false,
+  inputValue: '',
+  inputPlaceholder: '',
+  hasInput: false,
+  hasSelect: false,
+  selectValue: '',
+  selectOptions: [],
+  selectDescriptions: {},
+  confirmText: '确定',
+  cancelText: '取消',
+  danger: false,
+})
+
+let dialogResolve: ((result: DialogResult) => void) | null = null
+
+function openDialog(options: DialogOptions): Promise<DialogResult> {
+  return new Promise((resolve) => {
+    dialogResolve = resolve
+    dialog.title = options.title || '确认'
+    dialog.message = options.message || ''
+    dialog.hasInput = !!options.input
+    dialog.inputValue = options.input?.value || ''
+    dialog.inputPlaceholder = options.input?.placeholder || ''
+    dialog.hasSelect = !!options.select
+    dialog.selectOptions = options.select?.options || []
+    dialog.selectDescriptions = options.select?.descriptions || {}
+    const firstOption = dialog.selectOptions.find(
+      (item): item is DialogSelectOption => !('type' in item),
+    )
+    dialog.selectValue = options.select?.value || firstOption?.value || ''
+    dialog.hint = options.hint || ''
+    dialog.hintError = false
+    dialog.confirmText = options.confirmText || '确定'
+    dialog.cancelText = options.cancelText || '取消'
+    dialog.danger = !!options.danger
+    dialog.show = true
+  })
+}
+
+function closeDialog(ok: boolean, value: string | null = null, selectValue: string | null = null): void {
+  dialog.show = false
+  const resolve = dialogResolve
+  const picked = selectValue !== null ? selectValue : dialog.hasSelect ? dialog.selectValue : null
+  dialogResolve = null
+  if (resolve) resolve({ ok, value, selectValue: picked })
+}
+
+function setDialogError(msg: string): void {
+  dialog.hint = msg
+  dialog.hintError = !!msg
+}
+
+/* ============================ 状态 / 负载 ============================ */
+function setBusy(which: BusyKind): void {
+  state.busy = which
+}
+
+function fetchLoad(): Promise<void> {
+  if (!state.status.running) {
+    state.load = null
+    return Promise.resolve()
+  }
+  return API.load()
+    .then((data) => {
+      state.load = data as LoadData
+      state.loadUpdatedAt = formatClock(new Date())
+    })
+    .catch(() => {
+      state.load = null
+    })
+}
+
+function openLoadModal(): void {
+  state.loadModalOpen = true
+  void fetchLoad()
+}
+
+function closeLoadModal(): void {
+  state.loadModalOpen = false
+}
+
+function refreshStatus(silent = false): Promise<void> {
+  return API.status()
+    .then((data) => {
+      state.status = normalizeStatus(data)
+      if (state.listStatus === 'error') state.bannerVisible = false
+    })
+    .catch((err: unknown) => {
+      state.status = { known: false, running: false, pid: null, version: null }
+      const message = err instanceof Error ? err.message : '未知错误'
+      if (!silent) toast(message, 'error')
+      if (state.listStatus === 'error') {
+        showBanner(`无法连接到后端服务：${message}`)
+      }
+    })
+    .then(() => {
+      void fetchLoad()
+    })
+}
+
+function showBanner(message: string): void {
+  state.bannerMessage = message
+  state.bannerVisible = true
+}
+
+function hideBanner(): void {
+  state.bannerVisible = false
+}
+
+/* ============================ 性能参数 ============================ */
+function perfMap(): Record<string, PerfItem> {
+  const map: Record<string, PerfItem> = {}
+  ;(state.performance || []).forEach((item) => {
+    map[item.key] = item
+  })
+  return map
+}
+
+function formatClock(date: Date): string {
+  const pad = (n: number): string => String(n).padStart(2, '0')
+  return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
+}
+
+function loadPerformance(silent = false): Promise<void> {
+  if (state.perfLoading) return Promise.resolve()
+  state.perfLoading = true
+  state.perfError = ''
+  return API.performance()
+    .then((data) => {
+      state.performance = normalizePerformance(data)
+      state.perfUpdatedAt = formatClock(new Date())
+      if (!silent) toast('性能参数已刷新', 'success')
+    })
+    .catch((err: unknown) => {
+      const message = err instanceof Error ? err.message : '未知错误'
+      state.perfError = `读取性能参数失败：${message}`
+      if (!silent) toast(`刷新性能参数失败：${message}`, 'error')
+    })
+    .finally(() => {
+      state.perfLoading = false
+    })
+}
+
+function startPerfEdit(): void {
+  if (!state.performance) {
+    toast('性能参数尚未加载完成', 'error')
+    return
+  }
+  state.perfEditing = true
+  const map = perfMap()
+  state.perfDraft = {}
+  state.perfInvalid = {}
+  ;(['worker_processes', 'worker_connections', 'keepalive_timeout', 'gzip',
+    'gzip_min_length', 'gzip_comp_level', 'client_max_body_size',
+    'server_names_hash_bucket_size', 'client_header_buffer_size',
+    'client_body_buffer_size'] as string[]).forEach((key) => {
+    state.perfDraft[key] = map[key] ? map[key].value : ''
+  })
+}
+
+function cancelPerfEdit(): void {
+  state.perfEditing = false
+  state.perfInvalid = {}
+}
+
+function savePerfEdit(): Promise<void> {
+  const current = perfMap()
+  const values: Record<string, string> = {}
+  let invalidKey: string | null = null
+
+  Object.keys(state.perfDraft).forEach((key) => {
+    const raw = String(state.perfDraft[key] || '').trim()
+    const original = current[key] ? String(current[key].value).trim() : ''
+    state.perfInvalid[key] = false
+    if (raw === original) return
+    if (!PERF_PATTERNS[key] || !PERF_PATTERNS[key].test(raw)) {
+      state.perfInvalid[key] = true
+      if (!invalidKey) invalidKey = key
+      return
+    }
+    values[key] = raw
+  })
+
+  if (invalidKey) {
+    toast(`${invalidKey} 取值格式不正确`, 'error')
+    return Promise.resolve()
+  }
+  if (!Object.keys(values).length) {
+    toast('没有修改任何参数')
+    cancelPerfEdit()
+    return Promise.resolve()
+  }
+  if (state.active && state.activeKind === 'main' && state.dirty) {
+    toast('请先保存或放弃主配置的修改', 'error')
+    return Promise.resolve()
+  }
+
+  if (state.busy === 'save') return Promise.resolve()
+  setBusy('save')
+  return API.savePerformance(values)
+    .then(() => {
+      state.perfEditing = false
+      state.perfInvalid = {}
+      return loadFiles().then(() => {
+        if (state.active && state.activeKind === 'main' && !state.dirty) {
+          void openFile(state.active, 'main', true)
+        }
+        if (!state.perfAutoReload) {
+          toast('性能参数已保存，重载后生效')
+          return
+        }
+        if (!(state.status.known && state.status.running)) {
+          toast('性能参数已保存；Nginx 当前未运行，启动后生效')
+          return
+        }
+        return API.reload()
+          .then(() => {
+            toast('性能参数已保存，已自动重载', 'success')
+            return sleep(300).then(() => refreshStatus(true))
+          })
+          .catch((err: unknown) => {
+            toast(
+              '性能参数已保存，但自动重载失败：' +
+                (err instanceof Error ? err.message : '未知错误'),
+              'error',
+            )
+          })
+      })
+    })
+    .catch((err: unknown) => {
+      toast(err instanceof Error ? err.message : '保存失败', 'error')
+    })
+    .finally(() => {
+      setBusy(null)
+    })
+}
+
+function setPerfAutoReload(value: boolean): void {
+  state.perfAutoReload = value
+  writeStoredFlag('nginx.perfAutoReload', value)
+}
+
+function openPerfModal(): void {
+  state.perfModalOpen = true
+  state.perfEditing = false
+  state.perfInvalid = {}
+  // 打开时静默刷新，避免展示过期的性能参数
+  void loadPerformance(true)
+}
+
+function closePerfModal(): void {
+  state.perfModalOpen = false
+  state.perfEditing = false
+  state.perfInvalid = {}
+}
+
+function loadAppVersion(): Promise<void> {
+  return API.version()
+    .then((data) => {
+      const v = data && typeof data === 'object' ? (data as Record<string, unknown>).version : ''
+      if (v) state.appVersion = String(v)
+    })
+    .catch(() => {
+      /* ignore */
+    })
+}
+
+/* ============================ 文件列表 ============================ */
+function loadFiles(options: { autoSelect?: boolean } = {}): Promise<void> {
+  if (state.listStatus !== 'ready') {
+    state.listStatus = 'loading'
+  }
+  return API.list()
+    .then((data) => {
+      state.files = normalizeList(data)
+      state.mainFile = normalizeMain(data)
+      state.listStatus = 'ready'
+      state.listError = ''
+      hideBanner()
+      void loadPerformance(true)
+      if (options.autoSelect && !state.active) {
+        if (state.files.length > 0) void openFile(state.files[0].name, 'file')
+        else if (state.mainFile) void openFile(state.mainFile.name, 'main')
+      }
+    })
+    .catch((err: unknown) => {
+      state.listStatus = 'error'
+      state.listError = err instanceof Error ? err.message : '未知错误'
+      showBanner(`无法读取配置列表：${state.listError}`)
+    })
+}
+
+/* ============================ 编辑器 ============================ */
+function confirmDiscard(): Promise<boolean> {
+  return openDialog({
+    title: '放弃未保存的改动？',
+    message: `“${state.active || ''}” 还有未保存的修改，切换文件后这些改动将会丢失。`,
+    confirmText: '放弃改动',
+    cancelText: '继续编辑',
+    danger: true,
+  }).then((res) => res.ok)
+}
+
+/**
+ * 请求打开某个配置文件；返回 true 表示已真正进入加载流程。
+ * 编辑器组件监听 editorToken 的变化来重置内容。
+ * openSeq 用于丢弃过期的读取结果，避免快速切换文件时旧响应覆盖新文件。
+ */
+let openSeq = 0
+
+function openFile(name: string, kind: ActiveKind = 'file', force = false): Promise<boolean> {
+  if (!force && (state.busy === 'save' || state.busy === 'delete')) {
+    toast('正在保存或删除文件，请稍候', 'error')
+    return Promise.resolve(false)
+  }
+  if (
+    !force &&
+    name === state.active &&
+    state.activeKind === kind &&
+    !state.editorLoading
+  ) {
+    return Promise.resolve(false)
+  }
+
+  const proceed = async (): Promise<boolean> => {
+    const seq = ++openSeq
+    state.active = name
+    state.activeKind = kind
+    state.editorLoading = true
+    state.content = ''
+    state.savedContent = ''
+    state.dirty = false
+    state.navOpen = false
+    state.editorToken++
+    try {
+      const data = kind === 'main' ? await API.readMain() : await API.read(name)
+      if (seq !== openSeq) return false
+      const content = normalizeContent(data)
+      state.content = content
+      state.savedContent = content
+      state.dirty = false
+      state.editorLoading = false
+      state.editorToken++
+      return true
+    } catch (err: unknown) {
+      if (seq !== openSeq) return false
+      state.editorLoading = false
+      state.active = null
+      state.activeKind = null
+      state.content = ''
+      state.savedContent = ''
+      state.dirty = false
+      state.editorToken++
+      toast(`读取 ${name} 失败：${err instanceof Error ? err.message : '未知错误'}`, 'error')
+      return false
+    }
+  }
+
+  if (state.dirty) {
+    return confirmDiscard().then((ok) => (ok ? proceed() : false))
+  }
+  return proceed()
+}
+
+function updateFromInput(value: string): void {
+  state.content = value
+  state.dirty = state.content !== state.savedContent
+}
+
+function saveFile(): Promise<void> {
+  if (!state.active || !state.dirty || state.busy) return Promise.resolve()
+  const name = state.active
+  const content = state.content
+  const isMain = state.activeKind === 'main'
+  const isDraft = state.activeKind === 'draft'
+
+  if (
+    isDraft &&
+    state.files.some((f) => f.name === name)
+  ) {
+    toast(`${name} 已存在`, 'error')
+    return Promise.resolve()
+  }
+
+  setBusy('save')
+  const req = isMain ? API.writeMain(content) : API.write(name, content)
+  return req
+    .then((data) => {
+      const res: WriteResult = normalizeWriteResult(data)
+      const stillActive =
+        state.active === name &&
+        ((isDraft && state.activeKind === 'draft') ||
+          (isMain && state.activeKind === 'main') ||
+          (!isDraft && !isMain && state.activeKind === 'file'))
+      if (stillActive) {
+        state.savedContent = content
+        // 保存期间用户可能继续编辑，保留未保存状态
+        state.dirty = state.content !== content
+        if (isDraft) state.activeKind = 'file'
+      }
+      let suffix = ''
+      if (res.checked === true) suffix = '，语法校验通过'
+      else if (res.checked === false) suffix = '，基础语法检查通过'
+      toast(
+        name +
+          (isDraft ? ' 已创建' : ' 已保存') +
+          suffix +
+          (isMain ? '，重载后生效' : ''),
+        'success',
+      )
+      return loadFiles()
+    })
+    .catch((err: unknown) => {
+      const message = err instanceof Error ? err.message : '未知错误'
+      toast(message.indexOf('语法') > -1 ? message : `保存失败：${message}`, 'error')
+    })
+    .then(() => {
+      setBusy(null)
+    })
+}
+
+function deleteFile(): Promise<void> {
+  if (!state.active || state.busy || state.activeKind !== 'file') return Promise.resolve()
+  const name = state.active
+  return openDialog({
+    title: '删除配置文件',
+    message: `确定要删除 “${name}” 吗？此操作不可恢复。`,
+    confirmText: '删除',
+    danger: true,
+  }).then((res) => {
+    if (!res.ok) return
+    setBusy('delete')
+    return API.remove(name)
+      .then(() => {
+        toast(`${name} 已删除`, 'success')
+        openSeq++
+        state.active = null
+        state.activeKind = null
+        state.content = ''
+        state.savedContent = ''
+        state.dirty = false
+        state.editorToken++
+        return loadFiles()
+      })
+      .then(() => {
+        // 先解除 busy，否则重新打开文件会被 busy 保护拦截
+        setBusy(null)
+        if (state.files.length > 0) void openFile(state.files[0].name, 'file')
+        else if (state.mainFile) void openFile(state.mainFile.name, 'main')
+      })
+      .catch((err: unknown) => {
+        toast(`删除失败：${err instanceof Error ? err.message : '未知错误'}`, 'error')
+      })
+      .then(() => {
+        setBusy(null)
+      })
+  })
+}
+
+function openDraft(name: string, template: string = FILE_TEMPLATE): void {
+  if (state.busy === 'save' || state.busy === 'delete') {
+    toast('正在保存或删除文件，请稍候', 'error')
+    return
+  }
+  openSeq++
+  state.active = name
+  state.activeKind = 'draft'
+  state.editorLoading = false
+  state.content = template
+  state.savedContent = ''
+  state.dirty = true
+  state.navOpen = false
+  state.editorToken++
+}
+
+function templateSelectOptions(): DialogSelectItem[] {
+  return groupConfigTemplates().map((group) => ({
+    type: 'group',
+    key: group.category,
+    label: group.category,
+    children: group.templates.map((tpl) => ({ label: tpl.label, value: tpl.key })),
+  }))
+}
+
+function createFile(): void {
+  openDialog({
+    title: '新建配置文件',
+    message: '文件将保存到 conf.d 目录，请选择模板并填写文件名（需以 .conf 结尾）。',
+    input: { value: 'new-site.conf', placeholder: 'example.conf' },
+    select: {
+      value: 'blank',
+      options: templateSelectOptions(),
+      descriptions: Object.fromEntries(
+        CONFIG_TEMPLATES.map((tpl) => [tpl.key, tpl.description]),
+      ),
+    },
+    hint: '允许字母、数字、点、下划线和短横线',
+    confirmText: '创建',
+  }).then((res) => {
+    if (!res.ok) return
+    let name = (res.value || '').trim()
+    if (!name) {
+      toast('请输入文件名', 'error')
+      return
+    }
+    if (/[\\/]/.test(name)) {
+      toast('文件名不能包含路径分隔符', 'error')
+      return
+    }
+    if (!/^[A-Za-z0-9_][A-Za-z0-9._-]*$/.test(name) || name.indexOf('..') !== -1) {
+      toast('文件名需以字母、数字或下划线开头，且不能包含“..”', 'error')
+      return
+    }
+    if (!/\.conf$/i.test(name)) name += '.conf'
+    if (state.files.some((f) => f.name === name)) {
+      toast(`${name} 已存在`, 'error')
+      return
+    }
+    const tpl = CONFIG_TEMPLATES.find((t) => t.key === res.selectValue) || CONFIG_TEMPLATES[0]
+    if (state.dirty) {
+      confirmDiscard().then((ok) => {
+        if (ok) openDraft(name, tpl.content)
+      })
+    } else {
+      openDraft(name, tpl.content)
+    }
+  })
+}
+
+/* ============================ 电源操作 ============================ */
+function powerAction(kind: 'start' | 'stop' | 'reload'): Promise<void> {
+  if (state.busy) return Promise.resolve()
+  setBusy(kind)
+  const label = kind === 'start' ? '启动' : kind === 'stop' ? '停止' : '重载'
+  return API[kind]()
+    .then(() => {
+      toast(`Nginx ${label}指令已执行`, 'success')
+      return sleep(350).then(() => refreshStatus(true))
+    })
+    .catch((err: unknown) => {
+      toast(`执行${label}失败：${err instanceof Error ? err.message : '未知错误'}`, 'error')
+      return refreshStatus(true)
+    })
+    .then(() => {
+      setBusy(null)
+    })
+}
+
+function openNav(): void {
+  state.navOpen = true
+}
+
+function closeNav(): void {
+  state.navOpen = false
+}
+
+function retryConnection(): void {
+  hideBanner()
+  void loadFiles({ autoSelect: true })
+  void refreshStatus(false)
+}
+
+/* ============================ 站点总览 ============================ */
+function loadOverview(): Promise<void> {
+  state.overviewLoading = true
+  state.overviewError = ''
+  return API.overview()
+    .then((data) => {
+      state.overview = normalizeOverview(data)
+    })
+    .catch((err: unknown) => {
+      state.overviewError = err instanceof Error ? err.message : '读取站点总览失败'
+    })
+    .then(() => {
+      state.overviewLoading = false
+    })
+}
+
+function openOverviewModal(): void {
+  state.overviewModalOpen = true
+  void loadOverview()
+}
+
+function closeOverviewModal(): void {
+  state.overviewModalOpen = false
+}
+
+function openFromOverview(site: SiteInfo): void {
+  state.overviewModalOpen = false
+  void openFile(site.file, site.kind)
+}
+
+/* ============================ 日志 ============================ */
+let logSeq = 0
+
+function customLogSourceItems(): LogSourceItem[] {
+  return state.customLogPaths.map((p) => ({ key: `path:${p}`, label: `自定义 · ${p}` }))
+}
+
+function saveCustomLogPaths(): void {
+  try {
+    localStorage.setItem('nginx.customLogPaths', JSON.stringify(state.customLogPaths))
+  } catch {
+    /* ignore */
+  }
+}
+
+function loadLogSources(): Promise<void> {
+  return API.logSources()
+    .then((data) => {
+      const list = normalizeLogSources(data)
+      const merged = list.length
+        ? list
+        : state.logSources.filter((s) => !s.key.startsWith('path:'))
+      customLogSourceItems().forEach((item) => {
+        if (!merged.some((s) => s.key === item.key)) merged.push(item)
+      })
+      if (merged.length) {
+        state.logSources = merged
+        if (!merged.some((s) => s.key === state.logSource)) {
+          state.logSource = merged[0].key
+        }
+      }
+    })
+    .catch(() => {
+      /* 保留默认来源 */
+    })
+}
+
+function fetchLogs(): Promise<void> {
+  const seq = ++logSeq
+  state.logLoading = true
+  state.logError = ''
+  return API.logs(state.logLines, state.logSource)
+    .then((data) => {
+      if (seq !== logSeq) return // 丢弃过期请求
+      state.logData = normalizeLogs(data)
+      state.logToken++
+    })
+    .catch((err: unknown) => {
+      if (seq !== logSeq) return
+      state.logError = err instanceof Error ? err.message : '读取日志失败'
+    })
+    .then(() => {
+      if (seq === logSeq) state.logLoading = false
+    })
+}
+
+function openLogModal(): void {
+  state.logModalOpen = true
+  void loadLogSources().then(() => fetchLogs())
+}
+
+function closeLogModal(): void {
+  state.logModalOpen = false
+  state.logAutoRefresh = false
+}
+
+function setLogSource(source: LogSource): void {
+  state.logSource = source
+  void fetchLogs()
+}
+
+function addCustomLogSource(pathValue: string): void {
+  const raw = pathValue.trim()
+  if (!raw) {
+    toast('请输入日志文件路径', 'error')
+    return
+  }
+  if (!/\.log$/i.test(raw) && !/log/i.test(raw)) {
+    toast('仅支持读取日志文件（.log 或以 log 命名的路径/文件）', 'error')
+    return
+  }
+  const key = `path:${raw}`
+  if (!state.customLogPaths.includes(raw)) {
+    state.customLogPaths.push(raw)
+    saveCustomLogPaths()
+  }
+  if (!state.logSources.some((s) => s.key === key)) {
+    state.logSources.push({ key, label: `自定义 · ${raw}` })
+  }
+  state.logSource = key
+  void fetchLogs()
+}
+
+function promptCustomLogPath(): void {
+  void openDialog({
+    title: '自定义日志文件',
+    message: '输入日志文件路径：绝对路径，或相对 Nginx 运行目录（-p）的路径。',
+    input: { value: '', placeholder: '/var/log/nginx/custom.log' },
+    hint: '例如 /var/log/nginx/custom.log 或 logs/custom.log',
+    confirmText: '读取',
+  }).then((res) => {
+    if (!res.ok) return
+    addCustomLogSource(res.value || '')
+  })
+}
+
+function removeCustomLogSource(): void {
+  const key = state.logSource
+  if (!key.startsWith('path:')) return
+  const raw = key.slice(5)
+  state.customLogPaths = state.customLogPaths.filter((p) => p !== raw)
+  saveCustomLogPaths()
+  state.logSources = state.logSources.filter((s) => s.key !== key)
+  if (!state.logSources.length) {
+    state.logSources = [
+      { key: 'error', label: 'Nginx 错误日志' },
+      { key: 'access', label: 'Nginx 访问日志' },
+    ]
+  }
+  state.logSource = state.logSources[0].key
+  toast('已移除自定义日志来源')
+  void fetchLogs()
+}
+
+function setLogLines(lines: number): void {
+  const n = Math.max(1, Math.min(5000, Math.floor(Number(lines) || 200)))
+  if (n === state.logLines) return
+  state.logLines = n
+  void fetchLogs()
+}
+
+function setLogInterval(interval: LogInterval): void {
+  state.logInterval = interval
+}
+
+function toggleLogAutoRefresh(): void {
+  state.logAutoRefresh = !state.logAutoRefresh
+}
+
+/* ============================ 派生数据 ============================ */
+function currentLoadToken(): number {
+  return state.editorToken
+}
+
+function cursorStat(): string {
+  return `${state.content.split('\n').length} 行 · ${formatByteLength(state.content)}`
+}
+
+function formatByteLength(str: string): string {
+  const n = byteLength(str)
+  if (n < 1024) return `${n} B`
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`
+  return `${(n / 1024 / 1024).toFixed(1)} MB`
+}
+
+export const store = {
+  state,
+  dialog,
+  // 内部 token，供编辑器判断强制重载
+  currentLoadToken,
+  cursorStat,
+  // actions
+  toast,
+  registerNotifier,
+  openDialog,
+  closeDialog,
+  setDialogError,
+  setBusy,
+  fetchLoad,
+  openLoadModal,
+  closeLoadModal,
+  refreshStatus,
+  showBanner,
+  hideBanner,
+  loadPerformance,
+  startPerfEdit,
+  cancelPerfEdit,
+  savePerfEdit,
+  setPerfAutoReload,
+  openPerfModal,
+  closePerfModal,
+  openOverviewModal,
+  closeOverviewModal,
+  loadOverview,
+  openFromOverview,
+  loadAppVersion,
+  loadFiles,
+  confirmDiscard,
+  openFile,
+  updateFromInput,
+  saveFile,
+  deleteFile,
+  openDraft,
+  createFile,
+  powerAction,
+  openNav,
+  closeNav,
+  retryConnection,
+  openLogModal,
+  closeLogModal,
+  loadLogSources,
+  fetchLogs,
+  setLogSource,
+  addCustomLogSource,
+  promptCustomLogPath,
+  removeCustomLogSource,
+  setLogLines,
+  setLogInterval,
+  toggleLogAutoRefresh,
+}
+
+export type Store = typeof store
