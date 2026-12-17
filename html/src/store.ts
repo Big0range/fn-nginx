@@ -2,12 +2,15 @@ import { reactive } from 'vue'
 import {
   API,
   normalizeContent,
+  normalizeHistoryDetail,
+  normalizeHistoryList,
   normalizeList,
   normalizeLogSources,
   normalizeLogs,
   normalizeMain,
   normalizeOverview,
   normalizePerformance,
+  normalizeRestoreResult,
   normalizeStatus,
   normalizeWriteResult,
 } from './api'
@@ -19,6 +22,9 @@ import type {
   DialogResult,
   DialogSelectItem,
   DialogSelectOption,
+  HistoryDetail,
+  HistoryItem,
+  HistoryKind,
   ListStatus,
   LoadData,
   LogInterval,
@@ -108,6 +114,16 @@ interface AppState {
   logLoading: boolean
   logError: string
   logToken: number
+  historyModalOpen: boolean
+  historyKind: HistoryKind | null
+  historyName: string
+  historyItems: HistoryItem[]
+  historyLoading: boolean
+  historyError: string
+  historyPreviewId: string | null
+  historyPreview: HistoryDetail | null
+  historyPreviewLoading: boolean
+  historyPreviewError: string
 }
 
 function readStoredFlag(key: string): boolean {
@@ -186,6 +202,16 @@ const state = reactive<AppState>({
   logLoading: false,
   logError: '',
   logToken: 0,
+  historyModalOpen: false,
+  historyKind: null,
+  historyName: '',
+  historyItems: [],
+  historyLoading: false,
+  historyError: '',
+  historyPreviewId: null,
+  historyPreview: null,
+  historyPreviewLoading: false,
+  historyPreviewError: '',
 })
 
 /* ============================ Toast ============================ */
@@ -947,6 +973,147 @@ function toggleLogAutoRefresh(): void {
   state.logAutoRefresh = !state.logAutoRefresh
 }
 
+/* ============================ 配置历史版本 ============================ */
+let historySeq = 0
+let previewSeq = 0
+
+function formatHistoryTime(iso: string): string {
+  const d = new Date(iso)
+  if (isNaN(d.getTime())) return iso
+  const pad = (n: number): string => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
+}
+
+function openHistoryModal(): void {
+  if (!state.active || state.activeKind === 'draft') {
+    toast('保存后才能查看历史版本', 'error')
+    return
+  }
+  state.historyKind = state.activeKind === 'main' ? 'main' : 'file'
+  state.historyName = state.active
+  state.historyItems = []
+  state.historyError = ''
+  state.historyLoading = false
+  state.historyPreviewId = null
+  state.historyPreview = null
+  state.historyPreviewLoading = false
+  state.historyPreviewError = ''
+  state.historyModalOpen = true
+  void loadHistory()
+}
+
+function closeHistoryModal(): void {
+  state.historyModalOpen = false
+  historySeq++
+  previewSeq++
+  state.historyLoading = false
+  state.historyPreviewLoading = false
+}
+
+function loadHistory(): Promise<void> {
+  const kind = state.historyKind
+  const name = state.historyName
+  if (!kind) return Promise.resolve()
+  const seq = ++historySeq
+  state.historyLoading = true
+  state.historyError = ''
+  return API.history(kind, name)
+    .then((data) => {
+      if (seq !== historySeq) return
+      state.historyItems = normalizeHistoryList(data)
+      if (
+        state.historyPreviewId &&
+        !state.historyItems.some((item) => item.id === state.historyPreviewId)
+      ) {
+        state.historyPreviewId = null
+        state.historyPreview = null
+      }
+    })
+    .catch((err: unknown) => {
+      if (seq !== historySeq) return
+      state.historyError = err instanceof Error ? err.message : '读取历史版本失败'
+    })
+    .then(() => {
+      if (seq === historySeq) state.historyLoading = false
+    })
+}
+
+function previewHistory(id: string): Promise<void> {
+  const kind = state.historyKind
+  const name = state.historyName
+  if (!kind) return Promise.resolve()
+  const seq = ++previewSeq
+  state.historyPreviewId = id
+  state.historyPreview = null
+  state.historyPreviewError = ''
+  state.historyPreviewLoading = true
+  return API.historyItem(kind, name, id)
+    .then((data) => {
+      if (seq !== previewSeq) return
+      const detail = normalizeHistoryDetail(data)
+      if (!detail) throw new Error('历史版本内容无法解析')
+      state.historyPreview = detail
+    })
+    .catch((err: unknown) => {
+      if (seq !== previewSeq) return
+      state.historyPreviewError = err instanceof Error ? err.message : '读取历史版本失败'
+    })
+    .then(() => {
+      if (seq === previewSeq) state.historyPreviewLoading = false
+    })
+}
+
+function restoreHistory(id: string): Promise<void> {
+  const kind = state.historyKind
+  const name = state.historyName
+  if (!kind || !name || state.busy) return Promise.resolve()
+  const item = state.historyItems.find((it) => it.id === id)
+  if (!item) return Promise.resolve()
+  return openDialog({
+    title: '回滚配置版本',
+    message: `确定将 “${name}” 回滚到 ${formatHistoryTime(item.createdAt)} 的版本吗？当前内容会先记入历史记录，未保存的修改将被覆盖。`,
+    confirmText: '回滚',
+    danger: true,
+  }).then((res) => {
+    if (!res.ok) return
+    if (state.busy) return
+    setBusy('save')
+    return API.restoreHistory(kind, name, id)
+      .then((data) => {
+        const restored = normalizeRestoreResult(data)
+        const isMain = kind === 'main'
+        const stillTarget =
+          state.active === name &&
+          ((isMain && state.activeKind === 'main') || (!isMain && state.activeKind === 'file'))
+        if (stillTarget) {
+          state.content = restored.content
+          state.savedContent = restored.content
+          state.dirty = false
+          state.editorToken++
+        }
+        state.historyModalOpen = false
+        historySeq++
+        previewSeq++
+        state.historyLoading = false
+        state.historyPreviewLoading = false
+        const suffix =
+          restored.checked === true
+            ? '，语法校验通过'
+            : restored.checked === false
+              ? '，基础语法检查通过'
+              : ''
+        toast(`${name} 已回滚${suffix}${isMain ? '，重载后生效' : ''}`, 'success')
+        return loadFiles()
+      })
+      .catch((err: unknown) => {
+        toast(`回滚失败：${err instanceof Error ? err.message : '未知错误'}`, 'error')
+      })
+      .then(() => {
+        setBusy(null)
+      })
+  })
+}
+
 /* ============================ 派生数据 ============================ */
 function currentLoadToken(): number {
   return state.editorToken
@@ -1017,6 +1184,11 @@ export const store = {
   setLogLines,
   setLogInterval,
   toggleLogAutoRefresh,
+  openHistoryModal,
+  closeHistoryModal,
+  loadHistory,
+  previewHistory,
+  restoreHistory,
 }
 
 export type Store = typeof store

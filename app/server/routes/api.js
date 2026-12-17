@@ -5,6 +5,7 @@ var config = require('../config');
 var nginx = require('../utils/nginx');
 var logUtil = require('../utils/log');
 var sites = require('../utils/sites');
+var history = require('../utils/history');
 
 var router = express.Router();
 
@@ -35,6 +36,16 @@ function notFound(name) {
   return err;
 }
 
+function checkEditableName(raw) {
+  var name = checkName(raw);
+  if (sites.isReservedConfig(name)) {
+    var err = new Error('内置配置文件不允许查看或修改：' + name);
+    err.status = 403;
+    throw err;
+  }
+  return name;
+}
+
 function isConf(name) {
   return name.charAt(0) !== '.' && /\.conf$/i.test(name);
 }
@@ -47,6 +58,37 @@ function readContent(req) {
     throw err;
   }
   return req.body.content;
+}
+
+async function readTextMaybe(file) {
+  try {
+    return await fs.promises.readFile(file, 'utf8');
+  } catch (e) {
+    if (e.code === 'ENOENT') return null;
+    throw e;
+  }
+}
+
+async function recordHistory(run) {
+  try {
+    await run();
+  } catch (e) {
+    // 历史记录失败不影响配置保存本身
+    console.error('记录配置历史失败', e && e.message ? e.message : e);
+  }
+}
+
+function resolveHistoryTarget(source) {
+  var kind = String((source && source.kind) || '').toLowerCase();
+  if (kind === 'main') {
+    return { kind: 'main', name: path.basename(MAIN_CONF) };
+  }
+  if (kind === 'file') {
+    return { kind: 'file', name: checkEditableName(source && source.name) };
+  }
+  var err = new Error('非法的历史记录目标类型：' + kind);
+  err.status = 400;
+  throw err;
 }
 
 function wrap(fn) {
@@ -155,6 +197,73 @@ router.get(
   })
 );
 
+/* ------------------------------ 配置历史版本 ------------------------------ */
+
+// 列出目标配置的历史版本（不返回正文，按时间倒序）
+router.get(
+  '/history',
+  wrap(async function (req, res) {
+    var target = resolveHistoryTarget(req.query);
+    var items = await history.list(target.kind, target.name);
+    res.json({
+      kind: target.kind,
+      name: target.name,
+      items: items,
+      keep: history.MAX_VERSIONS,
+    });
+  })
+);
+
+// 读取某个历史版本的完整内容
+router.get(
+  '/history/item',
+  wrap(async function (req, res) {
+    var target = resolveHistoryTarget(req.query);
+    var record = await history.get(target.kind, target.name, req.query.id);
+    res.json({
+      id: record.id,
+      kind: record.kind,
+      name: record.name,
+      action: record.action,
+      createdAt: record.createdAt,
+      size: record.size,
+      content: record.content,
+    });
+  })
+);
+
+// 回滚到某个历史版本（回滚前的当前内容也会保留在历史中）
+router.post(
+  '/history/restore',
+  wrap(async function (req, res) {
+    var target = resolveHistoryTarget(req.body);
+    var record = await history.get(target.kind, target.name, req.body && req.body.id);
+    var content = String(record.content == null ? '' : record.content);
+    var isMain = target.kind === 'main';
+    var file = isMain ? MAIN_CONF : path.join(CONF_DIR, target.name);
+
+    var result = await serialized(async function () {
+      if (!isMain) await fs.promises.mkdir(CONF_DIR, { recursive: true });
+      var before = await readTextMaybe(file);
+      var checked = await writeConfigWithCheck(file, content);
+      await recordHistory(function () {
+        return history.recordWrite(target.kind, target.name, before, content, 'restore');
+      });
+      return checked;
+    });
+
+    res.json({
+      ok: true,
+      kind: target.kind,
+      name: target.name,
+      content: content,
+      restoredFrom: record.id,
+      checked: result.checked,
+      output: result.output,
+    });
+  })
+);
+
 /* ------------------------------ 配置文件 CRUD ------------------------------ */
 
 // 列出 conf.d 下的配置文件
@@ -163,7 +272,9 @@ router.get(
   wrap(async function (req, res) {
     var dir = CONF_DIR;
     await fs.promises.mkdir(dir, { recursive: true });
-    var names = (await fs.promises.readdir(dir)).filter(isConf);
+    var names = (await fs.promises.readdir(dir)).filter(function (name) {
+      return isConf(name) && !sites.isReservedConfig(name);
+    });
 
     var files = [];
     for (var i = 0; i < names.length; i++) {
@@ -228,7 +339,18 @@ router.put(
     var content = readContent(req);
     var result = await serialized(async function () {
       await fs.promises.mkdir(path.dirname(MAIN_CONF), { recursive: true });
-      return writeConfigWithCheck(MAIN_CONF, content);
+      var before = await readTextMaybe(MAIN_CONF);
+      var checked = await writeConfigWithCheck(MAIN_CONF, content);
+      await recordHistory(function () {
+        return history.recordWrite(
+          'main',
+          path.basename(MAIN_CONF),
+          before,
+          content,
+          before === null ? 'create' : 'update'
+        );
+      });
+      return checked;
     });
     res.json({
       ok: true,
@@ -244,7 +366,7 @@ router.put(
 router.get(
   '/configs/:name',
   wrap(async function (req, res) {
-    var name = checkName(req.params.name);
+    var name = checkEditableName(req.params.name);
     var file = path.join(CONF_DIR, name);
 
     var content;
@@ -263,14 +385,25 @@ router.get(
 router.put(
   '/configs/:name',
   wrap(async function (req, res) {
-    var name = checkName(req.params.name);
+    var name = checkEditableName(req.params.name);
     var dir = CONF_DIR;
     var file = path.join(dir, name);
     var content = readContent(req);
 
     var result = await serialized(async function () {
       await fs.promises.mkdir(dir, { recursive: true });
-      return writeConfigWithCheck(file, content);
+      var before = await readTextMaybe(file);
+      var checked = await writeConfigWithCheck(file, content);
+      await recordHistory(function () {
+        return history.recordWrite(
+          'file',
+          name,
+          before,
+          content,
+          before === null ? 'create' : 'update'
+        );
+      });
+      return checked;
     });
 
     res.json({
@@ -287,15 +420,17 @@ router.put(
 router.delete(
   '/configs/:name',
   wrap(async function (req, res) {
-    var name = checkName(req.params.name);
+    var name = checkEditableName(req.params.name);
     var file = path.join(CONF_DIR, name);
 
-    try {
+    await serialized(async function () {
+      var content = await readTextMaybe(file);
+      if (content === null) throw notFound(name);
       await fs.promises.unlink(file);
-    } catch (e) {
-      if (e.code === 'ENOENT') throw notFound(name);
-      throw e;
-    }
+      await recordHistory(function () {
+        return history.recordDelete('file', name, content);
+      });
+    });
 
     res.json({ ok: true, name: name });
   })

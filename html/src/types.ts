@@ -179,3 +179,32 @@ export interface WriteResult {
 
 /** 自动刷新间隔（秒） */
 export type LogInterval = 1 | 5 | 10 | 30 | 60
+
+/* ============================ 配置历史版本 ============================ */
+
+export type HistoryKind = 'main' | 'file'
+
+export type HistoryAction = string
+
+export interface HistoryItem {
+  id: string
+  kind: HistoryKind
+  name: string
+  action: HistoryAction
+  createdAt: string
+  size: number
+}
+
+export interface HistoryDetail extends HistoryItem {
+  content: string
+}
+
+export interface HistoryRestoreResult {
+  ok: boolean
+  kind: HistoryKind
+  name: string
+  content: string
+  checked?: boolean
+  output?: string
+  restoredFrom?: string
+}

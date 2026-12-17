@@ -9,6 +9,7 @@
 - **配置管理**：`conf.d/*.conf` 新建、编辑、删除；`nginx.conf` 主配置可直接编辑（不可删除）
   - Nginx 语法高亮、行号、Tab 缩进、`Ctrl/Cmd + S` 保存
   - 未保存切换文件时拦截提醒；文件名白名单校验，防路径穿越
+  - 每次保存配置、性能参数调整、删除前均自动记录历史版本（保留最近 30 个），可在编辑器“历史”中查看任意版本内容并一键回滚
 - **进程控制**：启动 / 强制停止 / 重载（停止发送 SIGTERM，3 秒内未退出则 SIGKILL 并清理 pid 文件），顶部状态胶囊显示运行状态与 PID（6 秒轮询），并显示 Nginx 版本号
 - **负载状态**：活动连接、accepts、handled、requests、Reading / Writing / Waiting、worker 数量 / CPU / 内存，可收起展开
 - **性能调整**：`worker_processes`、`worker_connections`、`keepalive_timeout`、`gzip` 等 10 个指令的展示与编辑，未配置项标注 nginx 默认值
@@ -104,6 +105,9 @@ npm start          # node ./bin/www
 | DELETE | `/api/configs/:name`                       | 删除配置文件                             |
 | GET    | `/api/main-config`                         | 读取主配置 `nginx.conf`                  |
 | PUT    | `/api/main-config`                         | 保存主配置，body `{ content }`           |
+| GET    | `/api/history?kind=main\|file&name=`        | 列出配置历史版本（按时间倒序）           |
+| GET    | `/api/history/item?kind=&name=&id=`        | 读取某个历史版本内容                     |
+| POST   | `/api/history/restore`                     | 回滚到指定历史版本，body `{ kind, name, id }` |
 | GET    | `/api/status`                              | `{ running, pid, version }`              |
 | GET    | `/api/load`                                | `{ stub, process }` 负载数据             |
 | GET    | `/api/performance`                         | `{ items: [{ key, value, isDefault }] }` |
@@ -111,6 +115,8 @@ npm start          # node ./bin/www
 | POST   | `/api/start` / `/api/stop` / `/api/reload` | 启动 / 强制停止 / 重载 Nginx             |
 
 配置文件名校验规则：`[A-Za-z0-9_][A-Za-z0-9._-]*.conf`，禁止以 `.` 开头及包含 `..`。
+
+历史版本存放在 Nginx 运行目录的 `history/` 下（`main/` 为 `nginx.conf`，`files/<name>/` 为各站点配置），每个文件最多保留最近 30 个版本；回滚同样经过语法校验，并会把回滚前的内容记入历史。
 
 ### 性能参数写入规则
 
@@ -131,6 +137,8 @@ location = /nginx_status {
     deny all;
 }
 ```
+
+仓库默认在 `conf.d/stub_status.conf` 提供了一份仅允许本机访问的 `stub_status` 配置（`server_name nginx_status.local`，与示例站点共用 12401 端口）；该文件为面板保留配置，不会出现在配置列表与站点总览中，也不能通过配置接口查看、修改或删除。旧安装的运行目录里若没有这个文件，可重新复制 `nginx` 目录或在面板中手动添加等效的 `location` 配置。
 
 后端会从主配置和 `conf.d`（含 `include` 引入的文件）中解析 `stub_status` 所在 server 块的 location 路径、`listen` 端口 / 地址与 `server_name` 并请求对应地址；也可用环境变量 `NGINX_STUB_URL` 直接指定地址。未配置或访问失败时面板会显示对应原因。
 

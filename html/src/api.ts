@@ -1,5 +1,9 @@
 import type {
   ConfigFile,
+  HistoryDetail,
+  HistoryItem,
+  HistoryKind,
+  HistoryRestoreResult,
   LogPayload,
   LogSourceItem,
   OverviewData,
@@ -117,6 +121,19 @@ export const API = {
   readMain: () => request<unknown>('/api/main-config'),
   writeMain: (content: string) =>
     request<unknown>('/api/main-config', { method: 'PUT', body: { content } }),
+  history: (kind: HistoryKind, name: string) =>
+    request<unknown>(
+      `/api/history?kind=${encodeURIComponent(kind)}&name=${encodeURIComponent(name)}`,
+    ),
+  historyItem: (kind: HistoryKind, name: string, id: string) =>
+    request<unknown>(
+      `/api/history/item?kind=${encodeURIComponent(kind)}&name=${encodeURIComponent(name)}&id=${encodeURIComponent(id)}`,
+    ),
+  restoreHistory: (kind: HistoryKind, name: string, id: string) =>
+    request<unknown>('/api/history/restore', {
+      method: 'POST',
+      body: { kind, name, id },
+    }),
 }
 
 /* ============================ 响应归一化 ============================ */
@@ -320,4 +337,58 @@ export function normalizeOverview(payload: unknown): OverviewData {
   })
 
   return { sites, conflicts }
+}
+
+export function normalizeHistoryList(payload: unknown): HistoryItem[] {
+  const p = payload && typeof payload === 'object' ? (payload as Record<string, unknown>) : {}
+  const raw = Array.isArray(p.items) ? p.items : Array.isArray(payload) ? payload : []
+  const out: HistoryItem[] = []
+  raw.forEach((item) => {
+    if (!item || typeof item !== 'object') return
+    const o = item as Record<string, unknown>
+    const id = String(o.id || '')
+    if (!id) return
+    out.push({
+      id,
+      kind: o.kind === 'main' ? 'main' : 'file',
+      name: String(o.name || ''),
+      action: String(o.action || 'update'),
+      createdAt: String(o.createdAt || ''),
+      size: typeof o.size === 'number' ? o.size : 0,
+    })
+  })
+  out.sort((a, b) => {
+    if (a.createdAt !== b.createdAt) return a.createdAt < b.createdAt ? 1 : -1
+    return a.id < b.id ? 1 : -1
+  })
+  return out
+}
+
+export function normalizeHistoryDetail(payload: unknown): HistoryDetail | null {
+  if (!payload || typeof payload !== 'object') return null
+  const o = payload as Record<string, unknown>
+  const id = String(o.id || '')
+  if (!id) return null
+  return {
+    id,
+    kind: o.kind === 'main' ? 'main' : 'file',
+    name: String(o.name || ''),
+    action: String(o.action || 'update'),
+    createdAt: String(o.createdAt || ''),
+    size: typeof o.size === 'number' ? o.size : 0,
+    content: toLf(String(o.content ?? '')),
+  }
+}
+
+export function normalizeRestoreResult(payload: unknown): HistoryRestoreResult {
+  const p = payload && typeof payload === 'object' ? (payload as Record<string, unknown>) : {}
+  return {
+    ok: p.ok !== false,
+    kind: p.kind === 'main' ? 'main' : 'file',
+    name: String(p.name || ''),
+    content: toLf(String(p.content ?? '')),
+    checked: typeof p.checked === 'boolean' ? p.checked : undefined,
+    output: typeof p.output === 'string' ? p.output : undefined,
+    restoredFrom: typeof p.restoredFrom === 'string' ? p.restoredFrom : undefined,
+  }
 }

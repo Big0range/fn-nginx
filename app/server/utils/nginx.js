@@ -18,6 +18,7 @@ const https = require('https');
 const { execFile } = require('child_process');
 const { NGINX, NGINX_P, NGINX_C, NGINX_D } = require('../config');
 const sites = require('./sites');
+const history = require('./history');
 
 const EXEC_TIMEOUT = 15000;
 const UI_IS_WIN = process.platform === 'win32';
@@ -742,6 +743,7 @@ async function updatePerformance(values) {
     throw readErr;
   }
 
+  var original = text;
   keys.forEach(function (key) {
     var rule = PERF_RULES[key];
     if (!rule) {
@@ -779,6 +781,11 @@ async function updatePerformance(values) {
   }
 
   await fs.promises.writeFile(NGINX_C, text, "utf8");
+  try {
+    await history.recordWrite("main", path.basename(NGINX_C), original, text, "performance");
+  } catch (e) {
+    console.error("记录性能修改历史失败", e && e.message ? e.message : e);
+  }
   return performance();
 }
 

@@ -5,11 +5,13 @@ import {
   GlobeOutline as GlobeIcon,
   PulseOutline as ActivityIcon,
   SpeedometerOutline as GaugeIcon,
+  TimeOutline as HistoryIcon,
 } from '@vicons/ionicons5'
 import LoadPanel from './LoadPanel.vue'
 import PerformancePanel from './PerformancePanel.vue'
 import LogPanel from './LogPanel.vue'
 import OverviewPanel from './OverviewPanel.vue'
+import HistoryPanel from './HistoryPanel.vue'
 import { store } from '../store'
 
 const s = store.state
@@ -90,5 +92,24 @@ const s = store.state
       </div>
     </template>
     <OverviewPanel />
+  </NModal>
+
+  <NModal
+    :show="s.historyModalOpen"
+    :mask-closable="true"
+    :close-on-esc="false"
+    :auto-focus="false"
+    preset="card"
+    class="panel-modal history-modal"
+    :style="{ width: 'min(1080px, calc(100vw - 32px))' }"
+    @update:show="(v: boolean) => (v ? store.openHistoryModal() : store.closeHistoryModal())"
+  >
+    <template #header>
+      <div class="panel-modal-header">
+        <span class="panel-modal-icon"><NIcon :size="17"><HistoryIcon /></NIcon></span>
+        <span>配置历史版本</span>
+      </div>
+    </template>
+    <HistoryPanel />
   </NModal>
 </template>

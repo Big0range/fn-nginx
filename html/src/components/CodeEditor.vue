@@ -2,7 +2,12 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { NButton, NIcon, NInput, NSpin } from 'naive-ui'
 import type { InputInst } from 'naive-ui'
-import { AddOutline as PlusIcon, SaveOutline as SaveIcon, TrashOutline as TrashIcon } from '@vicons/ionicons5'
+import {
+  AddOutline as PlusIcon,
+  SaveOutline as SaveIcon,
+  TimeOutline as HistoryIcon,
+  TrashOutline as TrashIcon,
+} from '@vicons/ionicons5'
 import { store } from '../store'
 import { byteLength, highlightSource } from '../utils'
 
@@ -356,6 +361,19 @@ watch(
         <span v-if="s.dirty" class="dirty">未保存</span>
       </div>
       <div class="editor-actions">
+        <NButton
+          v-if="s.active && s.activeKind !== 'draft'"
+          quaternary
+          size="small"
+          :disabled="!!s.busy || s.editorLoading"
+          title="查看历史版本并回滚"
+          @click="store.openHistoryModal()"
+        >
+          <template #icon>
+            <NIcon><HistoryIcon /></NIcon>
+          </template>
+          历史
+        </NButton>
         <NButton
           v-if="showDelete"
           quaternary

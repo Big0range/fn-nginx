@@ -16,6 +16,7 @@ function onGlobalKeydown(event: KeyboardEvent): void {
   if (event.key === 'Escape') {
     // 按弹窗叠放层级从上层往下关闭，错误横幅放在最后
     if (d.show) store.closeDialog(false)
+    else if (s.historyModalOpen) store.closeHistoryModal()
     else if (s.overviewModalOpen) store.closeOverviewModal()
     else if (s.loadModalOpen) store.closeLoadModal()
     else if (s.perfModalOpen) store.closePerfModal()

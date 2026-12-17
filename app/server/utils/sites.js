@@ -10,6 +10,13 @@ var config = require('../config');
 
 /* ------------------------------ 配置扫描 ------------------------------ */
 
+// 面板保留配置：随包提供、不出现在配置列表中，也不允许通过配置接口读写或删除
+var RESERVED_CONFIGS = ['stub_status.conf'];
+
+function isReservedConfig(name) {
+  return RESERVED_CONFIGS.indexOf(String(name || '').toLowerCase()) !== -1;
+}
+
 function tokenize(text) {
   var tokens = [];
   var i = 0;
@@ -347,6 +354,7 @@ function getOverview() {
   var files = readConfigFiles();
 
   files.forEach(function (fileInfo) {
+    if (isReservedConfig(fileInfo.file)) return;
     var tree = parseConfig(fileInfo.content);
     // server 块可能在 conf.d 顶层（被 http include），也可能直接写在 nginx.conf 的 http 里
     walk(tree, function (node) {
@@ -464,6 +472,7 @@ module.exports = {
   parseConfig: parseConfig,
   parseListen: parseListen,
   readConfigFiles: readConfigFiles,
+  isReservedConfig: isReservedConfig,
   getOverview: getOverview,
   getLogSources: getLogSources,
 };
