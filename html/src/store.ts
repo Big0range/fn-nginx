@@ -112,6 +112,8 @@ interface AppState {
   logInterval: LogInterval
   logData: LogPayload | null
   logLoading: boolean
+  logClearing: boolean
+  logDeleting: boolean
   logError: string
   logToken: number
   historyModalOpen: boolean
@@ -201,6 +203,8 @@ const state = reactive<AppState>({
   logInterval: 5,
   logData: null,
   logLoading: false,
+  logClearing: false,
+  logDeleting: false,
   logError: '',
   logToken: 0,
   historyModalOpen: false,
@@ -902,6 +906,66 @@ function fetchLogs(): Promise<void> {
     })
 }
 
+function clearLogs(): Promise<void> {
+  if (state.logClearing || state.logDeleting) return Promise.resolve()
+  if (!state.logData?.exists) {
+    toast('日志文件不存在', 'error')
+    return Promise.resolve()
+  }
+  const source = state.logSource
+  const label = state.logSources.find((item) => item.key === source)?.label || source
+  return openDialog({
+    title: '清空日志文件',
+    message: `确定清空 “${label}” 吗？文件内容将被清空且无法恢复。`,
+    confirmText: '清空',
+    danger: true,
+  }).then((res) => {
+    if (!res.ok) return
+    state.logClearing = true
+    return API.clearLogs(source)
+      .then(() => {
+        toast('日志已清空', 'success')
+        if (state.logSource === source) return fetchLogs()
+      })
+      .catch((err: unknown) => {
+        toast(`清空失败：${err instanceof Error ? err.message : '未知错误'}`, 'error')
+      })
+      .then(() => {
+        state.logClearing = false
+      })
+  })
+}
+
+function deleteLogs(): Promise<void> {
+  if (state.logClearing || state.logDeleting) return Promise.resolve()
+  if (!state.logData?.exists) {
+    toast('日志文件不存在', 'error')
+    return Promise.resolve()
+  }
+  const source = state.logSource
+  const label = state.logSources.find((item) => item.key === source)?.label || source
+  return openDialog({
+    title: '删除日志文件',
+    message: `确定删除 “${label}” 吗？文件将被移除且无法恢复；若 Nginx 正在运行，会自动重新打开日志并生成新文件。`,
+    confirmText: '删除',
+    danger: true,
+  }).then((res) => {
+    if (!res.ok) return
+    state.logDeleting = true
+    return API.deleteLogs(source)
+      .then(() => {
+        toast('日志文件已删除', 'success')
+        if (state.logSource === source) return fetchLogs()
+      })
+      .catch((err: unknown) => {
+        toast(`删除失败：${err instanceof Error ? err.message : '未知错误'}`, 'error')
+      })
+      .then(() => {
+        state.logDeleting = false
+      })
+  })
+}
+
 function openLogModal(): void {
   state.logModalOpen = true
   void loadLogSources().then(() => fetchLogs())
@@ -1191,6 +1255,8 @@ export const store = {
   closeLogModal,
   loadLogSources,
   fetchLogs,
+  clearLogs,
+  deleteLogs,
   setLogSource,
   addCustomLogSource,
   promptCustomLogPath,

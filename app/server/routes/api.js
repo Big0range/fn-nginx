@@ -177,6 +177,62 @@ router.get(
       totalLines: result.totalLines,
       truncated: result.truncated,
       exists: result.exists,
+      size: result.size,
+    });
+  })
+);
+
+// 清空日志文件（截断为 0 字节，不删除文件）
+router.post(
+  '/logs/clear',
+  wrap(async function (req, res) {
+    var picked = logUtil.resolveFile(req.body && req.body.source);
+    var result = await logUtil.clearFile(picked.file);
+    res.json({ ok: true, source: picked.key, size: result.size });
+  })
+);
+
+// 删除日志文件（移除文件后通知 Nginx 重新打开日志，避免继续写入已删除的文件）
+router.post(
+  '/logs/delete',
+  wrap(async function (req, res) {
+    var picked = logUtil.resolveFile(req.body && req.body.source);
+    await logUtil.removeFile(picked.file);
+    var reopened = false;
+    try {
+      var re = await nginx.reopenLogs();
+      reopened = !!re.ok;
+    } catch (e) {
+      /* 重开日志失败不影响删除结果 */
+    }
+    res.json({ ok: true, source: picked.key, reopened: reopened });
+  })
+);
+
+// 下载完整日志文件（原文件流式下载，不受读取行数限制）
+router.get(
+  '/logs/download',
+  wrap(async function (req, res, next) {
+    var picked = logUtil.resolveFile(req.query.source);
+    var stat;
+    try {
+      stat = await fs.promises.stat(picked.file);
+    } catch (e) {
+      if (e.code === 'ENOENT') {
+        var missing = new Error('日志文件不存在');
+        missing.status = 404;
+        throw missing;
+      }
+      throw e;
+    }
+    if (!stat.isFile()) {
+      var bad = new Error('目标不是普通日志文件');
+      bad.status = 400;
+      throw bad;
+    }
+    var filename = path.basename(picked.file) || 'nginx.log';
+    res.download(picked.file, filename, function (err) {
+      if (err && !res.headersSent) next(err);
     });
   })
 );

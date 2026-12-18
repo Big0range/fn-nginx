@@ -3,12 +3,16 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { NButton, NIcon, NInput, NInputNumber, NSelect, NSwitch, NTooltip } from 'naive-ui'
 import {
   AddOutline as AddIcon,
+  BackspaceOutline as ClearIcon,
   CloseOutline as CloseIcon,
   DownloadOutline as DownloadIcon,
   RefreshOutline as RefreshIcon,
   SearchOutline as SearchIcon,
+  TrashOutline as TrashIcon,
 } from '@vicons/ionicons5'
+import { logDownloadUrl } from '../api'
 import { store } from '../store'
+import { formatBytes } from '../utils'
 import type { LogInterval, LogSource } from '../types'
 
 const s = store.state
@@ -169,26 +173,17 @@ function onIntervalChange(value: number): void {
   if (s.logAutoRefresh) restartTimer()
 }
 
-function downloadLogs(): void {
-  const rows = filteredRows.value
-  if (!rows.length) {
-    store.toast('没有可导出的日志', 'error')
+function downloadLogFile(): void {
+  if (!s.logData?.exists) {
+    store.toast('日志文件不存在', 'error')
     return
   }
-  const blob = new Blob([rows.map((r) => r.text).join('\n') + '\n'], {
-    type: 'text/plain;charset=utf-8',
-  })
-  const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
-  const label = sourceOptions.value.find((o) => o.value === s.logSource)?.label || 'nginx'
-  const safe = label.replace(/[\\/:*?"<>|\s]+/g, '_')
-  a.href = url
-  a.download = `${safe}-${new Date().toISOString().replace(/[:.]/g, '-')}.log`
+  a.href = logDownloadUrl(s.logSource)
+  a.download = ''
   document.body.appendChild(a)
   a.click()
   a.remove()
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-  store.toast(`已导出 ${rows.length} 行日志`)
 }
 
 // 自动刷新定时器（仅在自动刷新开启时运行）
@@ -319,25 +314,69 @@ onBeforeUnmount(() => {
           </template>
           立即刷新日志
         </NTooltip>
-        <NTooltip>
+        <NTooltip v-if="s.logData?.exists">
           <template #trigger>
-            <NButton quaternary size="tiny" @click="downloadLogs">
+            <NButton
+              quaternary
+              size="tiny"
+              :disabled="s.logClearing || s.logDeleting"
+              @click="downloadLogFile"
+            >
               <template #icon>
                 <NIcon><DownloadIcon /></NIcon>
               </template>
-              导出
+              下载
             </NButton>
           </template>
-          导出当前筛选结果
+          下载完整日志文件
+        </NTooltip>
+        <NTooltip v-if="s.logData?.exists">
+          <template #trigger>
+            <NButton
+              quaternary
+              size="tiny"
+              type="error"
+              :loading="s.logClearing"
+              :disabled="s.logClearing || s.logDeleting"
+              @click="store.clearLogs()"
+            >
+              <template #icon>
+                <NIcon><ClearIcon /></NIcon>
+              </template>
+              清空
+            </NButton>
+          </template>
+          清空当前日志文件（不可恢复）
+        </NTooltip>
+        <NTooltip v-if="s.logData?.exists">
+          <template #trigger>
+            <NButton
+              quaternary
+              size="tiny"
+              type="error"
+              :loading="s.logDeleting"
+              :disabled="s.logDeleting || s.logClearing"
+              @click="store.deleteLogs()"
+            >
+              <template #icon>
+                <NIcon><TrashIcon /></NIcon>
+              </template>
+              删除
+            </NButton>
+          </template>
+          删除当前日志文件（不可恢复）
         </NTooltip>
       </div>
     </div>
 
     <div class="log-status">
       <span :class="{ 'is-error': !!s.logError }">{{ statusText }}</span>
+      <span v-if="s.logData?.exists && !s.logError" class="log-size">
+        文件大小 {{ formatBytes(s.logData.size) }}
+      </span>
       <NButton
-        v-if="!stickToBottom && filteredRows.length"
         class="log-jump-bottom"
+        :class="{ 'is-hidden': stickToBottom || !filteredRows.length }"
         size="tiny"
         secondary
         type="primary"

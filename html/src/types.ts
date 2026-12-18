@@ -166,6 +166,8 @@ export interface LogPayload {
   totalLines: number | null
   truncated: boolean
   exists: boolean
+  /** 日志文件大小（字节） */
+  size: number
 }
 
 /** 保存配置接口的返回 */

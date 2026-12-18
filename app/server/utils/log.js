@@ -23,7 +23,7 @@ function readTail(file, maxLines) {
       fd = fs.openSync(file, 'r');
     } catch (e) {
       if (e.code === 'ENOENT') {
-        resolve({ lines: [], totalLines: 0, truncated: false, exists: false });
+        resolve({ lines: [], totalLines: 0, truncated: false, exists: false, size: 0 });
         return;
       }
       reject(e);
@@ -33,7 +33,7 @@ function readTail(file, maxLines) {
     try {
       var size = fs.fstatSync(fd).size;
       if (size === 0) {
-        resolve({ lines: [], totalLines: 0, truncated: false, exists: true });
+        resolve({ lines: [], totalLines: 0, truncated: false, exists: true, size: 0 });
         return;
       }
 
@@ -72,6 +72,7 @@ function readTail(file, maxLines) {
         totalLines: totalLines,
         truncated: truncated,
         exists: true,
+        size: size,
       });
     } catch (err) {
       reject(err);
@@ -137,8 +138,62 @@ function resolveFile(source) {
   return { file: found.file, key: found.key };
 }
 
+async function clearFile(file) {
+  var stat;
+  try {
+    stat = await fs.promises.stat(file);
+  } catch (e) {
+    if (e.code === 'ENOENT') {
+      var missing = new Error('日志文件不存在');
+      missing.status = 404;
+      throw missing;
+    }
+    throw e;
+  }
+  if (!stat.isFile()) {
+    var bad = new Error('目标不是普通日志文件');
+    bad.status = 400;
+    throw bad;
+  }
+  // 截断文件而不删除：正在写日志的进程持有点文件描述符，清空后可继续写入新日志
+  await fs.promises.truncate(file, 0);
+  return { ok: true, size: 0 };
+}
+
+async function removeFile(file) {
+  var stat;
+  try {
+    stat = await fs.promises.stat(file);
+  } catch (e) {
+    if (e.code === 'ENOENT') {
+      var missing = new Error('日志文件不存在');
+      missing.status = 404;
+      throw missing;
+    }
+    throw e;
+  }
+  if (!stat.isFile()) {
+    var bad = new Error('目标不是普通日志文件');
+    bad.status = 400;
+    throw bad;
+  }
+  try {
+    await fs.promises.unlink(file);
+  } catch (e) {
+    if (e.code === 'ENOENT') {
+      var gone = new Error('日志文件不存在');
+      gone.status = 404;
+      throw gone;
+    }
+    throw e;
+  }
+  return { ok: true };
+}
+
 module.exports = {
   readTail: readTail,
+  clearFile: clearFile,
+  removeFile: removeFile,
   resolveFile: resolveFile,
   listSources: listSources,
   MAX_LINES: MAX_LINES,

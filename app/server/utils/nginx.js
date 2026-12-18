@@ -878,8 +878,20 @@ async function reload() {
   return { ok: true };
 }
 
+async function reopenLogs() {
+  try {
+    const current = await status();
+    if (!current.running) return { ok: false, skipped: true };
+    process.kill(current.pid, 'SIGUSR1');
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, message: e && e.message ? e.message : String(e) };
+  }
+}
+
 module.exports = {
   status: status,
+  reopenLogs: reopenLogs,
   start: start,
   stop: stop,
   reload: reload,

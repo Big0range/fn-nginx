@@ -105,6 +105,10 @@ export const API = {
   logs: (lines: number, source: string) =>
     request<unknown>(`/api/logs?lines=${lines}&source=${encodeURIComponent(source)}`),
   logSources: () => request<unknown>('/api/logs/sources'),
+  clearLogs: (source: string) =>
+    request<unknown>('/api/logs/clear', { method: 'POST', body: { source } }),
+  deleteLogs: (source: string) =>
+    request<unknown>('/api/logs/delete', { method: 'POST', body: { source } }),
   overview: () => request<unknown>('/api/overview'),
   start: () => request<unknown>('/api/start', { method: 'POST' }),
   stop: () => request<unknown>('/api/stop', { method: 'POST' }),
@@ -134,6 +138,10 @@ export const API = {
       method: 'POST',
       body: { kind, name, id },
     }),
+}
+
+export function logDownloadUrl(source: string): string {
+  return `${BASE}/api/logs/download?source=${encodeURIComponent(source)}`
 }
 
 /* ============================ 响应归一化 ============================ */
@@ -234,6 +242,7 @@ export function normalizeLogs(payload: unknown): LogPayload {
     totalLines: typeof p.totalLines === 'number' ? p.totalLines : null,
     truncated: !!p.truncated,
     exists: p.exists !== false,
+    size: typeof p.size === 'number' && isFinite(p.size) && p.size >= 0 ? p.size : 0,
   }
 }
 
