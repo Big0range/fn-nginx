@@ -13,6 +13,7 @@
 - **进程控制**：启动 / 强制停止 / 重载（停止发送 SIGTERM，3 秒内未退出则 SIGKILL 并清理 pid 文件），顶部状态胶囊显示运行状态与 PID（6 秒轮询），并显示 Nginx 版本号
 - **负载状态**：活动连接、accepts、handled、requests、Reading / Writing / Waiting、worker 数量 / CPU / 内存，可收起展开
 - **性能调整**：`worker_processes`、`worker_connections`、`keepalive_timeout`、`gzip` 等 10 个指令的展示与编辑，未配置项标注 nginx 默认值
+- **意见反馈**：左侧边栏底部“意见反馈”入口，弹窗提供 GitHub Issues 与邮件（957779152@qq.com）两种反馈方式，支持复制邮箱地址
 
 ## 目录结构
 

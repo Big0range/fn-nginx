@@ -124,6 +124,7 @@ interface AppState {
   historyPreview: HistoryDetail | null
   historyPreviewLoading: boolean
   historyPreviewError: string
+  feedbackModalOpen: boolean
 }
 
 function readStoredFlag(key: string): boolean {
@@ -212,6 +213,7 @@ const state = reactive<AppState>({
   historyPreview: null,
   historyPreviewLoading: false,
   historyPreviewError: '',
+  feedbackModalOpen: false,
 })
 
 /* ============================ Toast ============================ */
@@ -829,6 +831,16 @@ function closeOverviewModal(): void {
   state.overviewModalOpen = false
 }
 
+/* ============================ 意见反馈 ============================ */
+
+function openFeedbackModal(): void {
+  state.feedbackModalOpen = true
+}
+
+function closeFeedbackModal(): void {
+  state.feedbackModalOpen = false
+}
+
 function openFromOverview(site: SiteInfo): void {
   state.overviewModalOpen = false
   void openFile(site.file, site.kind)
@@ -1158,6 +1170,8 @@ export const store = {
   closePerfModal,
   openOverviewModal,
   closeOverviewModal,
+  openFeedbackModal,
+  closeFeedbackModal,
   loadOverview,
   openFromOverview,
   loadAppVersion,

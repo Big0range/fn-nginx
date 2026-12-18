@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { NButton, NIcon, NInput, NSkeleton, NTag } from 'naive-ui'
 import {
   AddOutline as PlusIcon,
+  ChatbubbleEllipsesOutline as FeedbackIcon,
   DocumentOutline as FileIcon,
   RefreshOutline as ReloadIcon,
   SearchOutline as SearchIcon,
@@ -142,7 +143,12 @@ function isActive(name: string, kind: string): boolean {
 
     <div class="sidebar-foot">
       <span>{{ s.listStatus === 'loading' ? '载入中…' : s.listStatus === 'error' ? '—' : countText }}</span>
-      <span class="foot-dir">conf.d/</span>
+      <NButton class="feedback-btn" quaternary size="tiny" @click="store.openFeedbackModal()">
+        <template #icon>
+          <NIcon :size="14"><FeedbackIcon /></NIcon>
+        </template>
+        意见反馈
+      </NButton>
     </div>
   </aside>
 </template>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { NButton, NIcon, NTag, NTooltip } from 'naive-ui'
+import { computed } from "vue";
+import { NButton, NIcon, NTag, NTooltip } from "naive-ui";
 import {
   DocumentTextOutline as LogIcon,
   GlobeOutline as GlobeIcon,
@@ -10,28 +10,33 @@ import {
   RefreshOutline as RefreshIcon,
   SpeedometerOutline as GaugeIcon,
   StopOutline as StopIcon,
-} from '@vicons/ionicons5'
-import { store } from '../store'
+} from "@vicons/ionicons5";
+import { store } from "../store";
 
-const s = store.state
+const s = store.state;
 
 const statusText = computed(() => {
-  if (!s.status.known) return s.listStatus === 'error' ? '服务不可达' : '状态未知'
-  return s.status.running ? '运行中' : '已停止'
-})
+  if (!s.status.known)
+    return s.listStatus === "error" ? "服务不可达" : "状态未知";
+  return s.status.running ? "运行中" : "已停止";
+});
 
 const dotClass = computed(() => {
-  if (!s.status.known) return 'dot dot-unknown'
-  return s.status.running ? 'dot dot-run' : 'dot dot-stop'
-})
+  if (!s.status.known) return "dot dot-unknown";
+  return s.status.running ? "dot dot-run" : "dot dot-stop";
+});
 
 const versionLabel = computed(() =>
-  s.status.version ? `nginx/${s.status.version}` : '版本未知',
-)
+  s.status.version ? `nginx/${s.status.version}` : "版本未知",
+);
 
-const startDisabled = computed(() => !!s.busy || (s.status.known && s.status.running))
-const stopDisabled = computed(() => !!s.busy || !(s.status.known && s.status.running))
-const reloadDisabled = stopDisabled
+const startDisabled = computed(
+  () => !!s.busy || (s.status.known && s.status.running),
+);
+const stopDisabled = computed(
+  () => !!s.busy || !(s.status.known && s.status.running),
+);
+const reloadDisabled = stopDisabled;
 </script>
 
 <template>
@@ -50,25 +55,48 @@ const reloadDisabled = stopDisabled
 
     <div class="brand">
       <div class="brand-mark" aria-hidden="true">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+        <svg
+          width="20"
+          height="20"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.6"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
           <path d="M6 18V6l12 12V6"></path>
         </svg>
       </div>
       <div class="brand-text">
         <h1>Nginx</h1>
-        <p>conf.d · 配置管理</p>
       </div>
     </div>
 
-    <NTag class="status-pill" round :bordered="false" role="status" aria-live="polite">
+    <NTag
+      class="status-pill"
+      round
+      :bordered="false"
+      role="status"
+      aria-live="polite"
+    >
       <span :class="dotClass" aria-hidden="true"></span>
       <span>{{ statusText }}</span>
-      <span v-if="s.status.known && s.status.running && s.status.pid" class="pill-sub">
+      <span
+        v-if="s.status.known && s.status.running && s.status.pid"
+        class="pill-sub"
+      >
         PID {{ s.status.pid }}
       </span>
     </NTag>
 
-    <NTag v-if="s.appVersion" class="version-chip" size="small" :bordered="false" title="系统版本">
+    <NTag
+      v-if="s.appVersion"
+      class="version-chip"
+      size="small"
+      :bordered="false"
+      title="系统版本"
+    >
       系统版本/{{ s.appVersion }}
     </NTag>
     <NTag

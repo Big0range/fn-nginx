@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { NIcon, NModal } from 'naive-ui'
 import {
+  ChatbubbleEllipsesOutline as FeedbackIcon,
   DocumentTextOutline as LogIcon,
   GlobeOutline as GlobeIcon,
   PulseOutline as ActivityIcon,
@@ -12,6 +13,7 @@ import PerformancePanel from './PerformancePanel.vue'
 import LogPanel from './LogPanel.vue'
 import OverviewPanel from './OverviewPanel.vue'
 import HistoryPanel from './HistoryPanel.vue'
+import FeedbackPanel from './FeedbackPanel.vue'
 import { store } from '../store'
 
 const s = store.state
@@ -111,5 +113,24 @@ const s = store.state
       </div>
     </template>
     <HistoryPanel />
+  </NModal>
+
+  <NModal
+    :show="s.feedbackModalOpen"
+    :mask-closable="true"
+    :close-on-esc="false"
+    :auto-focus="false"
+    preset="card"
+    class="panel-modal feedback-modal"
+    :style="{ width: 'min(520px, calc(100vw - 32px))' }"
+    @update:show="(v: boolean) => (v ? store.openFeedbackModal() : store.closeFeedbackModal())"
+  >
+    <template #header>
+      <div class="panel-modal-header">
+        <span class="panel-modal-icon"><NIcon :size="17"><FeedbackIcon /></NIcon></span>
+        <span>意见反馈</span>
+      </div>
+    </template>
+    <FeedbackPanel />
   </NModal>
 </template>
