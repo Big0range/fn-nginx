@@ -61,7 +61,7 @@ const reloadDisabled = stopDisabled
     </div>
 
     <NTag class="status-pill" round :bordered="false" role="status" aria-live="polite">
-      <span :class="dotClass"></span>
+      <span :class="dotClass" aria-hidden="true"></span>
       <span>{{ statusText }}</span>
       <span v-if="s.status.known && s.status.running && s.status.pid" class="pill-sub">
         PID {{ s.status.pid }}
