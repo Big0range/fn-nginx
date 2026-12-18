@@ -10,4 +10,5 @@ distributor           = Big0range
 distributor_url       = https://github.com/Big0range/fn-nginx
 desktop_uidir         = ui
 desktop_applaunchname = simple-nginx.Application
-install_dep_apps = nodejs_v24
+install_dep_apps      = nodejs_v24
+changelog             = 新增 配置文件历史记录功能、日志查看功能、配置文件模板功能、修复负载状态查看功能、nginx版本升级
