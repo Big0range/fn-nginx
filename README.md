@@ -1,164 +1,91 @@
-# Simple Nginx
+# 极简 Nginx 管理面板（普通 Linux 版）
 
-在 fnOS 上管理一个内置 Nginx 的轻量面板：直接编辑配置、启动/停止/重载、查看负载与调整常用性能参数。
+一个轻量的 Nginx 配置管理 Web 面板：在线编辑 `nginx.conf` 与 `conf.d/*.conf`、语法校验、配置历史回滚、站点/端口总览、日志查看、负载/性能参数调整、nginx 启停与重载。
 
-前端是单文件页面（`app/server/public/index.html`，无 CDN 依赖），后端为 Express，负责读写 `nginx.conf`、`conf.d/*.conf` 并调用内置的 Nginx 二进制。
+本项目已从飞牛 OS 应用移植为**普通 Linux 上直接运行的 Node.js 程序**，不再依赖 `manifest`、fpk 打包、`cmd/*` 生命周期脚本或 `TRIM_*` 环境变量。
 
-## 功能
+## 快速开始
 
-- **配置管理**：`conf.d/*.conf` 新建、编辑、删除；`nginx.conf` 主配置可直接编辑（不可删除）
-  - Nginx 语法高亮、行号、Tab 缩进、`Ctrl/Cmd + S` 保存
-  - 未保存切换文件时拦截提醒；文件名白名单校验，防路径穿越
-  - 每次保存配置、性能参数调整、删除前均自动记录历史版本（保留最近 30 个），可在编辑器“历史”中查看任意版本内容并一键回滚
-- **进程控制**：启动 / 强制停止 / 重载（停止发送 SIGTERM，3 秒内未退出则 SIGKILL 并清理 pid 文件），顶部状态胶囊显示运行状态与 PID（6 秒轮询），并显示 Nginx 版本号
-- **负载状态**：活动连接、accepts、handled、requests、Reading / Writing / Waiting、worker 数量 / CPU / 内存，可收起展开
-- **性能调整**：`worker_processes`、`worker_connections`、`keepalive_timeout`、`gzip` 等 10 个指令的展示与编辑，未配置项标注 nginx 默认值
-- **日志查看**：支持 error/access 及自定义日志路径，展示文件大小，支持文件存在时下载完整日志文件、清空日志（需确认，截断保留文件）、删除日志文件（需确认，删除后会通知 Nginx 重新打开日志）与按关键词/级别筛选
-- **意见反馈**：左侧边栏底部“意见反馈”入口，弹窗提供 GitHub Issues 与邮件（957779152@qq.com）两种反馈方式，支持复制邮箱地址
+要求：Node.js 18+、Linux（仓库自带 x86_64 的 nginx 二进制）。
+
+```bash
+# 1. 安装后端依赖（仅首次）
+cd server && npm install --omit=dev && cd ..
+
+# 2. 启动（默认只监听 127.0.0.1:12400）
+bash start.sh
+
+# 3. 浏览器打开
+# http://127.0.0.1:12400
+```
+
+如需局域网访问：
+
+```bash
+HOST=0.0.0.0 PORT=8080 bash start.sh
+```
+
+> 面板**没有登录认证**。暴露到网络前请自行加反向代理/认证，或只允许本机访问。
 
 ## 目录结构
 
 ```
-.
-├── manifest                  # fnOS 应用元信息（应用名、服务端口、依赖 nodejs_v24 等）
-├── fnpack                    # 打包工具
-├── cmd/                      # fnOS 生命周期脚本（main / install / uninstall / upgrade ...）
-├── config/
-│   ├── privilege             # 运行权限（run-as: package）
-│   └── resource              # 共享目录声明
-├── app/
-│   ├── ui/                   # 桌面入口配置与图标
-│   │   └── config            # iframe 入口，经统一网关 /app/simple-nginx 访问
-│   └── server/
-│       ├── app.js            # Express 入口
-│       ├── routes/api.js     # 管理接口
-│       ├── utils/nginx.js    # 配置解析、进程控制、负载与性能参数
-│       ├── config/index.js   # 路径与环境变量统一出口
-│       ├── public/index.html # 管理页面
-│       └── nginx/
-│           ├── sbin/nginx    # Linux x86_64 二进制
-│           ├── conf/         # nginx.conf 及默认配置文件
-│           ├── conf.d/       # 站点配置目录
-│           └── nginx-control # 命令行启停脚本（start|stop|reload|test）
-└── nginx-demo.fpk            # 打包产物示例
+html/                 前端源码（Vue 3 + Naive UI + TypeScript）
+server/
+  bin/www             Node 入口，TCP 监听
+  app.js              Express 应用
+  config/index.js     路径与端口配置
+  routes/api.js       管理接口
+  utils/              nginx 控制、配置解析、日志、历史版本
+  public/             前端构建产物（已随仓库提供）
+  nginx/              nginx 运行数据（配置、日志、pid、历史版本）
+    sbin/nginx        nginx 二进制（Linux x86_64）
+    conf/nginx.conf   主配置
+    conf.d/*.conf     站点配置（在 Web 界面中编辑）
+    logs/             访问日志、错误日志、pid
+    history/          配置历史版本
+build-nginx.sh        重新编译 nginx 二进制（可选）
+start.sh              启动脚本
 ```
 
-## 开发运行
+## 环境变量
+
+| 变量 | 默认值 | 说明 |
+| --- | --- | --- |
+| `HOST` | `127.0.0.1` | 监听地址，远程访问设为 `0.0.0.0` |
+| `PORT` | `12400` | 面板监听端口 |
+| `NGINX_HOME` | `server/nginx` | nginx 运行目录（配置/日志/pid/历史） |
+| `NGINX_BIN` | `$NGINX_HOME/sbin/nginx` | nginx 可执行文件路径，可指向系统 nginx |
+| `NGINX_STUB_URL` | 空 | 自定义 stub_status 地址，如 `http://127.0.0.1:12401/nginx_status` |
+| `APP_VERSION` | `package.json` 版本 | 接口 `/api/version` 返回的版本号 |
+
+## nginx 二进制
+
+- 仓库内置的 `server/nginx/sbin/nginx` 是 Linux x86_64 版本，已编译 `http_stub_status_module`，因此负载统计可用。
+- 其他架构或想换版本时执行 `bash build-nginx.sh`，产物覆盖 `server/nginx/sbin/nginx`（脚本不会动现有配置和日志）。
+- 也可以设置 `NGINX_BIN=/usr/sbin/nginx` 使用系统 nginx；此时请确保配置与日志目录可写。
+- 语法校验（`nginx -t`）依赖该二进制可执行；非 Linux 环境只能做基础括号/引号检查。
+
+## 开发
 
 ```bash
-cd app/server
-npm install
-npm start          # node ./bin/www
+# 前端开发（代理 /api 到 127.0.0.1:12400）
+cd html && npm install && npm run dev
+
+# 前端构建，产物写入 server/public
+cd html && npm run build
+
+# 后端开发
+cd server && npm install && npm start
 ```
 
-访问 `http://localhost:12400`（未设置环境变量时的默认端口）。本地未设置 `TRIM_APPDEST` 时只监听 TCP 端口，不启用统一网关。
+## 功能一览
 
-生产环境由 fnOS 注入 `TRIM_APPDEST` 后只监听 `${TRIM_APPDEST}/app.sock`，桌面入口通过统一网关打开：`https://<NAS 域名>/app/simple-nginx`。
-
-### 在 Windows 上开发
-
-仓库内的 Nginx 是 Linux ELF 二进制，Windows 下无法执行，因此：
-
-- 进程状态恒为“已停止”，启动/停止/重载会返回明确错误提示
-- 版本号仍可显示（执行不了时从二进制文件内容中提取版本字符串）
-- 负载数据为 `null`，页面显示 `—`
-- 配置读写、性能参数编辑不受影响（只改文件，不依赖执行 Nginx）
-
-## 访问方式（统一网关）
-
-应用通过 fnOS 统一网关接入，不再依赖 HTTP 端口直连，因此宿主为 HTTPS 时也不会被浏览器的混合内容策略拦截：
-
-- `app/ui/config` 声明 `gatewayPrefix: /app/simple-nginx`、`gatewaySocket: app.sock`
-- 服务在 `${TRIM_APPDEST}/app.sock` 监听 Unix Socket，启动时清理残留 socket 文件并 `chmod 0666`
-- 同一进程只有一个监听端点：设置了 `TRIM_APPDEST` 时只监听 Socket，未设置时（本地开发）才监听 TCP 端口
-- 网关先校验 NAS 登录态，再把 `/app/simple-nginx/**` 原样转发到该 Socket
-- 服务端统一剥掉 `/app/simple-nginx` 前缀，路由仍是 `/` 与 `/api/**`；前端按 `location.pathname` 自动补前缀
-- 转发请求会带上 `X-Trim-Userid` / `X-Trim-Isadmin` / `X-Trim-Username`，当前仅依赖网关的登录校验，未做额外业务鉴权
-- `protocol` 与 `port` 对网关入口无效，`app/ui/config` 中不再声明
-
-## 路径与环境变量
-
-所有路径由 `app/server/config/index.js` 统一计算：
-
-| 变量                                | 说明                              | 生产环境                             | 本地开发                           |
-| ----------------------------------- | --------------------------------- | ------------------------------------ | ---------------------------------- |
-| `TRIM_PKGVAR`                       | 应用数据目录                      | 由 fnOS 注入                         | 未设置                             |
-| `TRIM_APPDEST`                      | 应用安装目录                      | 由 fnOS 注入，网关 Socket 为 `$TRIM_APPDEST/app.sock` | 未设置（不启用网关） |
-| `TRIM_SERVICE_PORT` / `wizard_port` | 服务端口                          | 由 fnOS 注入（对应 manifest 的 `service_port`） | 12400                    |
-| `NGINX`                             | nginx 二进制                      | `$TRIM_PKGVAR/nginx/sbin/nginx`      | `app/server/nginx/sbin/nginx`      |
-| `NGINX_P`                           | `-p` 前缀目录                     | `$TRIM_PKGVAR/nginx`                 | `app/server/nginx`                 |
-| `NGINX_C`                           | 主配置 `-c`                       | `$TRIM_PKGVAR/nginx/conf/nginx.conf` | `app/server/nginx/conf/nginx.conf` |
-| `NGINX_D`                           | 站点配置目录                      | `$TRIM_PKGVAR/nginx/conf.d`          | `app/server/nginx/conf.d`          |
-| `NGINX_STUB_URL`                    | 可选，直接指定 `stub_status` 地址 | —                                    | —                                  |
-
-> `nginx-control` 脚本使用的是 `$TRIM_APPDEST/app/server/nginx/sbin/nginx`、`$TRIM_PKGETC/nginx`、`$TRIM_PKGVAR/nginx`。部署时请保证它与管理接口实际读写的配置目录一致，否则页面里改的配置不会被真正加载。
-
-## HTTP 接口
-
-统一约定：错误返回非 2xx 且 `{ "message": "..." }`；JSON 响应禁用缓存。
-
-下表为服务内部路由；经统一网关访问时实际路径为 `/app/simple-nginx` + 对应路径（例如 `/app/simple-nginx/api/status`）。
-
-| 方法   | 路径                                       | 说明                                     |
-| ------ | ------------------------------------------ | ---------------------------------------- |
-| GET    | `/api/configs`                             | `conf.d` 配置列表 + 主配置元信息         |
-| GET    | `/api/configs/:name`                       | 读取单个配置文件 `{ content }`           |
-| PUT    | `/api/configs/:name`                       | 新建或覆盖，body `{ content }`           |
-| DELETE | `/api/configs/:name`                       | 删除配置文件                             |
-| GET    | `/api/main-config`                         | 读取主配置 `nginx.conf`                  |
-| PUT    | `/api/main-config`                         | 保存主配置，body `{ content }`           |
-| GET    | `/api/history?kind=main\|file&name=`        | 列出配置历史版本（按时间倒序）           |
-| GET    | `/api/history/item?kind=&name=&id=`        | 读取某个历史版本内容                     |
-| POST   | `/api/history/restore`                     | 回滚到指定历史版本，body `{ kind, name, id }` |
-| GET    | `/api/status`                              | `{ running, pid, version }`              |
-| GET    | `/api/load`                                | `{ stub, process }` 负载数据             |
-| GET    | `/api/performance`                         | `{ items: [{ key, value, isDefault }] }` |
-| PUT    | `/api/performance`                         | body `{ values }`，写回 `nginx.conf`     |
-| GET    | `/api/logs?lines=&source=`                 | 读取日志末尾，返回行、文件大小 `size` 等 |
-| GET    | `/api/logs/sources`                        | 日志来源列表                             |
-| GET    | `/api/logs/download?source=`               | 下载完整日志文件                         |
-| POST   | `/api/logs/clear`                          | 清空日志文件，body `{ source }`          |
-| POST   | `/api/logs/delete`                         | 删除日志文件，body `{ source }`          |
-| POST   | `/api/start` / `/api/stop` / `/api/reload` | 启动 / 强制停止 / 重载 Nginx             |
-
-配置文件名校验规则：`[A-Za-z0-9_][A-Za-z0-9._-]*.conf`，禁止以 `.` 开头及包含 `..`。
-
-历史版本存放在 Nginx 运行目录的 `history/` 下（`main/` 为 `nginx.conf`，`files/<name>/` 为各站点配置），每个文件最多保留最近 30 个版本；回滚同样经过语法校验。回滚后的内容就是所选历史版本，不会重复写入快照；仅当回滚前的内容不在历史记录中（例如文件被外部手工修改）时会补存一份“回滚前备份”。历史列表通过 `current` 字段标记与当前文件内容一致的版本。
-
-### 性能参数写入规则
-
-- 已存在的指令：原位替换第一次出现的值
-- 缺失的指令：`worker_processes` 写入顶层，`worker_connections` 写入 `events {}`，其余写入 `http {}`
-- 取值有白名单校验（`auto`/数字、`on|off`、压缩级别 `1-9`、尺寸 `1|20m|512k` 等）
-- 保存后需点击“重载”才会生效
-
-## 负载数据说明
-
-- 连接与请求统计依赖 Nginx 的 `stub_status` 模块（`http_stub_status_module`）。**该模块不是 Nginx 默认编译项**，当前仓库自带的 `app/server/nginx/sbin/nginx`（1.16.1）未使用 `--with-http_stub_status_module` 编译，因此连接与请求数据不可用，面板会明确提示模块缺失。需要使用该统计时，请自行编译包含 `--with-http_stub_status_module` 的 Nginx 并替换二进制。
-- 二进制支持该模块后，在主配置或站点配置中添加：
-
-```nginx
-location = /nginx_status {
-    stub_status;
-    allow 127.0.0.1;
-    deny all;
-}
-```
-
-仓库默认在 `conf.d/stub_status.conf` 提供了一份仅允许本机访问的 `stub_status` 配置（`server_name nginx_status.local`，与示例站点共用 12401 端口）；该文件为面板保留配置，不会出现在配置列表与站点总览中，也不能通过配置接口查看、修改或删除。旧安装的运行目录里若没有这个文件，可重新复制 `nginx` 目录或在面板中手动添加等效的 `location` 配置。
-
-后端会从主配置和 `conf.d`（含 `include` 引入的文件）中解析 `stub_status` 所在 server 块的 location 路径、`listen` 端口 / 地址与 `server_name` 并请求对应地址；也可用环境变量 `NGINX_STUB_URL` 直接指定地址。未配置或访问失败时面板会显示对应原因。
-
-- worker 数量 / CPU / 内存通过 `ps` 汇总 `nginx: worker process`，仅在 Linux 下可用，不依赖 `stub_status`。
-
-## 构建与部署
-
-在 Linux / fnOS 环境下执行（`fnpack` 为 Linux 二进制）：
-
-```bash
-./fnpack build      # 生成 .fpk 安装包
-```
-
-- 依赖 `nodejs_v24`（`install_dep_apps`），安装后由 `cmd/install_callback` 执行 `npm install`
-- 服务通过 `cmd/main` 启动，PID 记录在 `$TRIM_PKGVAR/app.pid`，日志写入 `$TRIM_PKGVAR/info.log`
-- 桌面入口为 iframe，经统一网关 `/app/simple-nginx` 访问（`app/ui/config`）
+- 配置文件 CRUD（主配置 + `conf.d/*.conf`），保存前 `nginx -t` 校验，失败自动回滚
+- 配置历史版本（保留 30 个，可预览与一键回滚）
+- 代码编辑器：语法高亮、查找替换、跳转行、Ctrl+S 保存、模板库
+- 站点/端口总览与冲突提示
+- 日志查看：尾部读取、来源筛选、关键词高亮、下载/清空/删除
+- 负载状态（stub_status）与 worker 进程/CPU/内存
+- 10 项性能参数编辑，保存后可自动重载
+- nginx 启动 / 停止 / 重载

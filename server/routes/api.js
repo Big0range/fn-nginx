@@ -159,7 +159,7 @@ async function writeConfigWithCheck(file, content) {
 }
 
 router.get('/version', (req, res) => {
-  res.send({ version: process.env.TRIM_APPVER || 'dev' })
+  res.send({ version: process.env.APP_VERSION || require('../package.json').version || 'dev' })
 })
 
 /* ------------------------------ 日志（尾部读取） ------------------------------ */
@@ -493,7 +493,7 @@ router.delete(
 );
 
 /* ------------------------------ Nginx 进程控制 ------------------------------ */
-/* 以下接口的具体实现见 app/server/utils/nginx.js（当前为占位，待补充）       */
+/* 以下接口的具体实现见 server/utils/nginx.js                                  */
 
 router.get(
   '/status',

@@ -2,11 +2,10 @@ import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { fileURLToPath, URL } from 'node:url'
 
-// 生产构建产物写入 app/server/public，由现有 Express 静态托管直接对外提供。
-// 统一网关会把 /app/simple-nginx 前缀原样转发， Express 再剥掉该前缀，
-// 因此构建后的静态资源统一使用该前缀，dev 模式下仍使用根路径并代理到后端。
-export default defineConfig(({ command }) => ({
-  base: command === 'serve' ? '/' : '/app/simple-nginx/',
+// 生产构建产物写入 server/public，由 Express 静态托管直接对外提供。
+// 普通 Linux 下页面挂在根路径 /，接口同为 /api，不再依赖网关前缀。
+export default defineConfig({
+  base: '/',
   plugins: [vue()],
   resolve: {
     alias: {
@@ -14,9 +13,8 @@ export default defineConfig(({ command }) => ({
     },
   },
   build: {
-    outDir: '../app/server/public',
-    // 该目录是 Express 的静态根，里面还有其他被跟踪的文件（如 stylesheets/），
-    // 不能整体清空，否则会误删。构建只覆盖 index.html 并写入 assets/。
+    outDir: '../server/public',
+    // 该目录是 Express 的静态根，构建只覆盖 index.html 并写入 assets/。
     emptyOutDir: false,
     assetsDir: 'assets',
     chunkSizeWarningLimit: 1200,
@@ -41,4 +39,4 @@ export default defineConfig(({ command }) => ({
   preview: {
     port: 4173,
   },
-}))
+})

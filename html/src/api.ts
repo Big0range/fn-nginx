@@ -15,8 +15,8 @@ import type {
   WriteResult,
 } from './types'
 
-// 统一网关下页面挂在 /app/simple-nginx，接口请求需带上同样的前缀。
-// 构建后 index.html 位于 /app/simple-nginx/index.html，dev 下位于 /。
+// 普通 Linux 下页面与接口同域，均挂在根路径。
+// 兼容直接打开 /index.html 或部署在子路径的场景：BASE 取当前路径前缀。
 const BASE = window.location.pathname
   .replace(/\/index\.html?$/i, '')
   .replace(/\/+$/, '')

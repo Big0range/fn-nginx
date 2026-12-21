@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# 手动操作项目内 nginx 的小工具（Web 界面使用的接口实现在 server/utils/nginx.js）
+set -euo pipefail
+
+BASE_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+NGINX="${NGINX_BIN:-$BASE_DIR/nginx/sbin/nginx}"
+NGINX_HOME="${NGINX_HOME:-$BASE_DIR/nginx}"
+CONF="$NGINX_HOME/conf/nginx.conf"
+
+case "${1:-}" in
+    start)
+        mkdir -p "$NGINX_HOME/logs" "$NGINX_HOME/run" "$NGINX_HOME/conf.d"
+        "$NGINX" -p "$NGINX_HOME/" -c "$CONF"
+        ;;
+    stop)
+        if [ -s "$NGINX_HOME/logs/nginx.pid" ] || [ -s "$NGINX_HOME/run/nginx.pid" ]; then
+            "$NGINX" -p "$NGINX_HOME/" -c "$CONF" -s quit
+        fi
+        ;;
+    reload)
+        "$NGINX" -p "$NGINX_HOME/" -c "$CONF" -s reload
+        ;;
+    reopen-logs)
+        "$NGINX" -p "$NGINX_HOME/" -c "$CONF" -s reopen
+        ;;
+    test)
+        "$NGINX" -p "$NGINX_HOME/" -c "$CONF" -t
+        ;;
+    *)
+        echo "Usage: $0 {start|stop|reload|reopen-logs|test}"
+        exit 1
+        ;;
+esac
