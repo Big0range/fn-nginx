@@ -21,6 +21,35 @@ const BASE = window.location.pathname
   .replace(/\/index\.html?$/i, '')
   .replace(/\/+$/, '')
 
+// 会话 token 的本地兜底存储：正常情况下靠 httpOnly Cookie 维持会话；
+// 若部署在会剥离 Cookie 的反向代理后面，可用 Authorization Bearer 兜底。
+const TOKEN_KEY = 'nginx.authToken'
+
+export function getAuthToken(): string {
+  try {
+    return localStorage.getItem(TOKEN_KEY) || ''
+  } catch {
+    return ''
+  }
+}
+
+export function setAuthToken(token: string): void {
+  try {
+    if (token) localStorage.setItem(TOKEN_KEY, token)
+    else localStorage.removeItem(TOKEN_KEY)
+  } catch {
+    /* ignore */
+  }
+}
+
+export function clearAuthToken(): void {
+  try {
+    localStorage.removeItem(TOKEN_KEY)
+  } catch {
+    /* ignore */
+  }
+}
+
 export class ApiError extends Error {
   status: number
   constructor(message: string, status: number) {
@@ -40,15 +69,18 @@ function request<T = unknown>(path: string, options: RequestOptions = {}): Promi
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), 20000)
 
+  const headers: Record<string, string> = {}
+  const token = getAuthToken()
+  if (token) headers.Authorization = `Bearer ${token}`
   const init: RequestInit = {
     method: options.method || 'GET',
     credentials: 'same-origin',
     cache: 'no-store',
-    headers: {},
+    headers,
     signal: controller.signal,
   }
   if (options.body !== undefined) {
-    ;(init.headers as Record<string, string>)['Content-Type'] = 'application/json'
+    headers['Content-Type'] = 'application/json'
     init.body = JSON.stringify(options.body)
   }
 
@@ -153,7 +185,9 @@ export const API = {
 }
 
 export function logDownloadUrl(source: string): string {
-  return `${BASE}/api/logs/download?source=${encodeURIComponent(source)}`
+  const token = getAuthToken()
+  const suffix = token ? `&token=${encodeURIComponent(token)}` : ''
+  return `${BASE}/api/logs/download?source=${encodeURIComponent(source)}${suffix}`
 }
 
 /* ============================ 响应归一化 ============================ */

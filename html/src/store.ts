@@ -1,6 +1,7 @@
 import { reactive } from 'vue'
 import {
   API,
+  clearAuthToken,
   normalizeContent,
   normalizeHistoryDetail,
   normalizeHistoryList,
@@ -13,6 +14,7 @@ import {
   normalizeRestoreResult,
   normalizeStatus,
   normalizeWriteResult,
+  setAuthToken,
 } from './api'
 import type {
   ActiveKind,
@@ -528,13 +530,46 @@ function loadAppVersion(): Promise<void> {
 }
 
 /* ============================ 认证 ============================ */
+const JUST_LOGGED_KEY = 'nginx.justLoggedIn'
+
+function markJustLoggedIn(): void {
+  try {
+    sessionStorage.setItem(JUST_LOGGED_KEY, '1')
+  } catch {
+    /* ignore */
+  }
+}
+
+function consumeJustLoggedIn(): boolean {
+  try {
+    const flag = sessionStorage.getItem(JUST_LOGGED_KEY) === '1'
+    sessionStorage.removeItem(JUST_LOGGED_KEY)
+    return flag
+  } catch {
+    return false
+  }
+}
+
 function initAuth(): Promise<void> {
   state.authPhase = 'loading'
   state.authError = ''
   return API.authStatus()
     .then((data) => {
-      const setup = !!(data && typeof data === 'object' && (data as Record<string, unknown>).setup)
-      state.authPhase = setup ? 'login' : 'setup'
+      const p = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>
+      const setup = !!p.setup
+      const authenticated = !!p.authenticated
+      // 已登录：直接进入；已初始化未登录：登录页；未初始化：初始化页
+      if (authenticated) {
+        state.authPhase = 'authed'
+        state.authUsername = typeof p.username === 'string' ? p.username : ''
+        consumeJustLoggedIn()
+      } else {
+        state.authPhase = setup ? 'login' : 'setup'
+        if (consumeJustLoggedIn()) {
+          state.authError =
+            '登录成功但会话未能保持：请确认后端已重启到新代码，并检查浏览器是否禁用 Cookie、反向代理是否透传 Cookie。'
+        }
+      }
     })
     .catch(() => {
       // 无法访问后端时停在 loading，由登录/初始化页展示连接错误
@@ -573,9 +608,13 @@ function submitAuth(action: 'setup' | 'login', username: string, password: strin
   state.authLoading = true
   const req = action === 'setup' ? API.authSetup(u, password) : API.authLogin(u, password)
   return req
-    .then(() => {
+    .then((data) => {
+      const token = (data && typeof data === 'object' ? (data as Record<string, unknown>).token : '') || ''
+      if (token) setAuthToken(String(token))
       state.authUsername = u
-      state.authPhase = 'authed'
+      markJustLoggedIn()
+      // 登录/初始化成功后刷新页面，靠 initAuth 识别会话进入主界面
+      window.location.reload()
     })
     .catch((err: unknown) => {
       state.authError = err instanceof Error ? err.message : '操作失败'
@@ -591,12 +630,14 @@ function logout(): Promise<void> {
       /* 忽略登出失败 */
     })
     .then(() => {
+      clearAuthToken()
       state.authPhase = 'login'
       state.authUsername = ''
     })
 }
 
 function handleUnauthorized(): void {
+  clearAuthToken()
   state.authPhase = 'login'
   state.authUsername = ''
 }
@@ -626,6 +667,7 @@ function changePassword(payload: PasswordPayload): Promise<void> {
     .then(() => {
       toast('密码已修改，请重新登录', 'success')
       state.passwordModalOpen = false
+      clearAuthToken()
       state.authPhase = 'login'
       state.authUsername = ''
     })

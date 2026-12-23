@@ -96,6 +96,13 @@ function logout(token) {
   if (token) sessions.delete(token);
 }
 
+// 使某个用户的全部会话失效（修改密码后调用）
+function logoutAll(username) {
+  for (const [token, sess] of sessions) {
+    if (sess.username === username) sessions.delete(token);
+  }
+}
+
 function changePassword(username, oldPassword, newPassword) {
   if (!verify(username, oldPassword)) throw fail('原密码错误', 401);
   const salt = crypto.randomBytes(16).toString('hex');
@@ -117,6 +124,7 @@ module.exports = {
   setup: setup,
   login: login,
   logout: logout,
+  logoutAll: logoutAll,
   changePassword: changePassword,
   isValidToken: isValidToken,
   usernameOf: usernameOf,

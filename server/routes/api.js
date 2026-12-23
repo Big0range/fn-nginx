@@ -42,7 +42,12 @@ function validatePassword(value) {
 }
 
 router.get('/auth/status', function (req, res) {
-  res.json({ setup: auth.isInitialized() });
+  var token = tokenOf(req);
+  res.json({
+    setup: auth.isInitialized(),
+    authenticated: auth.isValidToken(token),
+    username: auth.usernameOf(token),
+  });
 });
 
 router.post('/auth/setup', function (req, res, next) {
@@ -86,6 +91,7 @@ router.post('/auth/password', function (req, res, next) {
       var newPassword = validatePassword(req.body && req.body.newPassword);
       auth.changePassword(username, oldPassword, newPassword);
       // 修改后使旧会话全部失效，需重新登录
+      auth.logoutAll(username);
       res.clearCookie('token');
       res.json({ ok: true });
     })
