@@ -165,18 +165,19 @@ location = /nginx_status {
 
 ### 重新编译 Nginx 二进制
 
-`build-nginx.sh` 会把 OpenSSL、PCRE2、zlib 的源码静态编译进 `app/server/nginx/sbin/nginx`，运行时不再依赖 `libssl.so.3`、`libcrypto.so.3`、`libpcre2-8.so`、`libz.so.1`，构建末尾会自动校验动态依赖。仅保留 glibc 等系统基础库，因此目标机器的 glibc 版本需不低于构建机（想兼容更老的系统，就在 glibc 更老的发行版/容器中构建）。
+`build-nginx.sh` 会把 OpenSSL、PCRE2、zlib 以及 libc 全部静态链接进 `app/server/nginx/sbin/nginx`，产物不依赖 `libssl.so.3`、`libc.so.6` 等任何 `.so`，拷到任意 x86_64 Linux 都能运行，不受目标机 glibc 版本限制（避免 `version 'GLIBC_2.34' not found`）。构建末尾会自动校验动态依赖，若仍有 `.so` 依赖则直接报错。
+
+**推荐在 Alpine（musl）容器中构建**，避免 glibc 静态链接在域名解析（NSS）上的限制：
 
 ```bash
-bash build-nginx.sh
-# 可选：覆盖默认版本
-NGINX_VERSION=1.28.0 OPENSSL_VERSION=3.5.10 PCRE2_VERSION=10.50 ZLIB_VERSION=1.3.2 bash build-nginx.sh
+docker run --rm -v "<项目绝对路径>:/src" -w /src alpine:3.21 \
+  sh -c "apk add --no-cache build-base wget perl linux-headers && sh ./build-nginx.sh"
 ```
 
-Windows 上可借助 Docker 构建（把 `<项目路径>` 换成实际绝对路径，Git Bash 下如 `/d/git/fnos-apps/fn-nginx`）：
+Windows 的 Git Bash 下 `<项目绝对路径>` 形如 `/d/git/fnos-apps/fn-nginx`；Linux 下直接 `sh build-nginx.sh` 亦可（在 glibc 较新的机器上编出的 glibc 静态二进制仍可启动，但解析域名建议用上面的 Alpine 构建）。
+
+可选：覆盖默认版本，或退回只静态 OpenSSL/PCRE2/zlib（`STATIC_LIBC=0`，不推荐）：
 
 ```bash
-docker run --rm -v "<项目路径>:/src" -w /src debian:11-slim \
-  bash -c "apt-get update && apt-get install -y --no-install-recommends \
-           build-essential wget perl ca-certificates && bash ./build-nginx.sh"
+NGINX_VERSION=1.28.0 OPENSSL_VERSION=3.5.10 PCRE2_VERSION=10.50 ZLIB_VERSION=1.3.2 sh build-nginx.sh
 ```
