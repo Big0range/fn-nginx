@@ -1,4 +1,8 @@
 node_modules
+dist/
+nginx-panel
+nginx-panel.exe
+nginx-panel-linux-*
 server/nginx/logs/
 server/nginx/history/
 server/data/
