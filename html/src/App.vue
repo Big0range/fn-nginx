@@ -7,6 +7,7 @@ import FileSidebar from './components/FileSidebar.vue'
 import CodeEditor from './components/CodeEditor.vue'
 import DialogLayer from './components/DialogLayer.vue'
 import MessageBridge from './components/MessageBridge.vue'
+import AuthGate from './components/AuthGate.vue'
 import { store } from './store'
 import { themeOverrides } from './theme'
 
@@ -22,6 +23,7 @@ function onGlobalKeydown(event: KeyboardEvent): void {
     else if (s.loadModalOpen) store.closeLoadModal()
     else if (s.perfModalOpen) store.closePerfModal()
     else if (s.logModalOpen) store.closeLogModal()
+    else if (s.passwordModalOpen) store.closePasswordModal()
     else if (s.navOpen) store.closeNav()
     else if (s.bannerVisible) store.hideBanner()
   }
@@ -35,16 +37,25 @@ function onVisibilityChange(): void {
 
 let statusTimer: number | undefined
 
+function onUnauthorized(): void {
+  store.handleUnauthorized()
+}
+
 onMounted(() => {
-  store.loadAppVersion()
-  void store.loadFiles({ autoSelect: true })
-  void store.refreshStatus(true)
+  // 先确认认证状态，未登录不加载业务数据
+  void store.initAuth().then(() => {
+    if (s.authPhase !== 'authed') return
+    store.loadAppVersion()
+    void store.loadFiles({ autoSelect: true })
+    void store.refreshStatus(true)
+  })
   statusTimer = window.setInterval(() => {
-    if (!document.hidden && !s.busy) void store.refreshStatus(true)
+    if (s.authPhase === 'authed' && !document.hidden && !s.busy) void store.refreshStatus(true)
   }, 6000)
   document.addEventListener('keydown', onGlobalKeydown)
   document.addEventListener('visibilitychange', onVisibilityChange)
   window.addEventListener('beforeunload', onBeforeUnload)
+  window.addEventListener('nginx:unauthorized', onUnauthorized)
 })
 
 function onBeforeUnload(event: BeforeUnloadEvent): void {
@@ -59,13 +70,16 @@ onBeforeUnmount(() => {
   document.removeEventListener('keydown', onGlobalKeydown)
   document.removeEventListener('visibilitychange', onVisibilityChange)
   window.removeEventListener('beforeunload', onBeforeUnload)
+  window.removeEventListener('nginx:unauthorized', onUnauthorized)
 })
 </script>
 
 <template>
   <NConfigProvider :theme-overrides="themeOverrides">
     <NMessageProvider placement="bottom-right" :max="4">
-      <div class="app" :class="{ 'nav-open': s.navOpen }">
+      <!-- 未登录 / 未初始化时显示认证界面，登录成功后才挂载主界面 -->
+      <AuthGate v-if="s.authPhase !== 'authed'" />
+      <div v-else class="app" :class="{ 'nav-open': s.navOpen }">
         <TopBar />
 
         <NAlert

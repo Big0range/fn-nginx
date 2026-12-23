@@ -1,3 +1,12 @@
+/** 认证会话阶段 */
+export type AuthPhase = 'loading' | 'setup' | 'login' | 'authed'
+
+/** 修改密码弹窗数据 */
+export interface PasswordPayload {
+  oldPassword: string
+  newPassword: string
+}
+
 /** 配置文件列表项 / 主配置元信息 */
 export interface ConfigFile {
   name: string

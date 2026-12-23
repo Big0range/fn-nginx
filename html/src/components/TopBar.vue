@@ -10,6 +10,8 @@ import {
   RefreshOutline as RefreshIcon,
   SpeedometerOutline as GaugeIcon,
   StopOutline as StopIcon,
+  KeyOutline as KeyIcon,
+  LogOutOutline as LogOutIcon,
 } from "@vicons/ionicons5";
 import { store } from "../store";
 
@@ -205,6 +207,34 @@ const reloadDisabled = stopDisabled;
           </NButton>
         </template>
         启动 Nginx
+      </NTooltip>
+      <span class="action-divider" aria-hidden="true"></span>
+      <NTooltip>
+        <template #trigger>
+          <NButton
+            quaternary
+            size="small"
+            :title="s.authUsername"
+            @click="store.openPasswordModal()"
+          >
+            <template #icon>
+              <NIcon><KeyIcon /></NIcon>
+            </template>
+            <span class="btn-text">{{ s.authUsername || '账号' }}</span>
+          </NButton>
+        </template>
+        修改密码
+      </NTooltip>
+      <NTooltip>
+        <template #trigger>
+          <NButton quaternary size="small" @click="store.logout()">
+            <template #icon>
+              <NIcon><LogOutIcon /></NIcon>
+            </template>
+            <span class="btn-text">退出</span>
+          </NButton>
+        </template>
+        退出登录
       </NTooltip>
     </div>
   </header>

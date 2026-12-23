@@ -16,6 +16,7 @@ import {
 } from './api'
 import type {
   ActiveKind,
+  AuthPhase,
   BusyKind,
   ConfigFile,
   DialogOptions,
@@ -32,6 +33,7 @@ import type {
   LogSource,
   LogSourceItem,
   OverviewData,
+  PasswordPayload,
   PerfItem,
   SiteInfo,
   StatusInfo,
@@ -127,6 +129,11 @@ interface AppState {
   historyPreviewLoading: boolean
   historyPreviewError: string
   feedbackModalOpen: boolean
+  authPhase: AuthPhase
+  authUsername: string
+  authLoading: boolean
+  authError: string
+  passwordModalOpen: boolean
 }
 
 function readStoredFlag(key: string): boolean {
@@ -218,6 +225,11 @@ const state = reactive<AppState>({
   historyPreviewLoading: false,
   historyPreviewError: '',
   feedbackModalOpen: false,
+  authPhase: 'loading',
+  authUsername: '',
+  authLoading: false,
+  authError: '',
+  passwordModalOpen: false,
 })
 
 /* ============================ Toast ============================ */
@@ -512,6 +524,116 @@ function loadAppVersion(): Promise<void> {
     })
     .catch(() => {
       /* ignore */
+    })
+}
+
+/* ============================ 认证 ============================ */
+function initAuth(): Promise<void> {
+  state.authPhase = 'loading'
+  state.authError = ''
+  return API.authStatus()
+    .then((data) => {
+      const setup = !!(data && typeof data === 'object' && (data as Record<string, unknown>).setup)
+      state.authPhase = setup ? 'login' : 'setup'
+    })
+    .catch(() => {
+      // 无法访问后端时停在 loading，由登录/初始化页展示连接错误
+      state.authPhase = 'loading'
+      state.authError = '无法连接后端服务'
+    })
+}
+
+function submitAuth(action: 'setup' | 'login', username: string, password: string, confirm?: string): Promise<void> {
+  if (state.authLoading) return Promise.resolve()
+  const u = username.trim()
+  state.authError = ''
+
+  if (!u) {
+    state.authError = '请输入账号'
+    return Promise.resolve()
+  }
+  if (!/^[A-Za-z0-9_.-]{1,32}$/.test(u)) {
+    state.authError = '账号仅支持字母、数字、点、下划线、短横线'
+    return Promise.resolve()
+  }
+  if (action === 'setup') {
+    if (password.length < 6) {
+      state.authError = '密码至少 6 位'
+      return Promise.resolve()
+    }
+    if (confirm !== undefined && password !== confirm) {
+      state.authError = '两次输入的密码不一致'
+      return Promise.resolve()
+    }
+  } else if (!password) {
+    state.authError = '请输入密码'
+    return Promise.resolve()
+  }
+
+  state.authLoading = true
+  const req = action === 'setup' ? API.authSetup(u, password) : API.authLogin(u, password)
+  return req
+    .then(() => {
+      state.authUsername = u
+      state.authPhase = 'authed'
+    })
+    .catch((err: unknown) => {
+      state.authError = err instanceof Error ? err.message : '操作失败'
+    })
+    .finally(() => {
+      state.authLoading = false
+    })
+}
+
+function logout(): Promise<void> {
+  return API.authLogout()
+    .catch(() => {
+      /* 忽略登出失败 */
+    })
+    .then(() => {
+      state.authPhase = 'login'
+      state.authUsername = ''
+    })
+}
+
+function handleUnauthorized(): void {
+  state.authPhase = 'login'
+  state.authUsername = ''
+}
+
+function openPasswordModal(): void {
+  state.passwordModalOpen = true
+}
+
+function closePasswordModal(): void {
+  state.passwordModalOpen = false
+}
+
+function changePassword(payload: PasswordPayload): Promise<void> {
+  if (state.authLoading) return Promise.resolve()
+  const oldPwd = String(payload.oldPassword || '')
+  const newPwd = String(payload.newPassword || '')
+  if (!oldPwd) {
+    toast('请输入原密码', 'error')
+    return Promise.resolve()
+  }
+  if (newPwd.length < 6) {
+    toast('新密码至少 6 位', 'error')
+    return Promise.resolve()
+  }
+  state.authLoading = true
+  return API.authPassword(oldPwd, newPwd)
+    .then(() => {
+      toast('密码已修改，请重新登录', 'success')
+      state.passwordModalOpen = false
+      state.authPhase = 'login'
+      state.authUsername = ''
+    })
+    .catch((err: unknown) => {
+      toast(`修改密码失败：${err instanceof Error ? err.message : '未知错误'}`, 'error')
+    })
+    .finally(() => {
+      state.authLoading = false
     })
 }
 
@@ -1239,6 +1361,13 @@ export const store = {
   loadOverview,
   openFromOverview,
   loadAppVersion,
+  initAuth,
+  submitAuth,
+  logout,
+  handleUnauthorized,
+  openPasswordModal,
+  closePasswordModal,
+  changePassword,
   loadFiles,
   confirmDiscard,
   openFile,

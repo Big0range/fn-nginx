@@ -19,13 +19,15 @@ bash start.sh
 # http://127.0.0.1:12400
 ```
 
+首次打开会进入**账号初始化页面**，设置管理员账号与密码后才能进入面板；之后每次访问需登录。账号密码保存在 `server/data/auth.json`（PBKDF2 加盐哈希，不存明文），不依赖数据库。
+
 如需局域网访问：
 
 ```bash
 HOST=0.0.0.0 PORT=8080 bash start.sh
 ```
 
-> 面板**没有登录认证**。暴露到网络前请自行加反向代理/认证，或只允许本机访问。
+> 面板已内置登录认证，但为更稳妥，暴露到公网时仍建议再叠加一层反向代理 / HTTPS。
 
 ## 目录结构
 
@@ -58,6 +60,7 @@ start.sh              启动脚本
 | `NGINX_BIN` | `$NGINX_HOME/sbin/nginx` | nginx 可执行文件路径，可指向系统 nginx |
 | `NGINX_STUB_URL` | 空 | 自定义 stub_status 地址，如 `http://127.0.0.1:12401/nginx_status` |
 | `APP_VERSION` | `package.json` 版本 | 接口 `/api/version` 返回的版本号 |
+| `AUTH_FILE` | `server/data/auth.json` | 账号密码凭证文件路径 |
 
 ## nginx 二进制
 
@@ -81,6 +84,7 @@ cd server && npm install && npm start
 
 ## 功能一览
 
+- **账号密码登录与首次初始化**：凭证存本地文件（PBKDF2 哈希），所有管理接口需登录
 - 配置文件 CRUD（主配置 + `conf.d/*.conf`），保存前 `nginx -t` 校验，失败自动回滚
 - 配置历史版本（保留 30 个，可预览与一键回滚）
 - 代码编辑器：语法高亮、查找替换、跳转行、Ctrl+S 保存、模板库

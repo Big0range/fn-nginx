@@ -75,6 +75,10 @@ function request<T = unknown>(path: string, options: RequestOptions = {}): Promi
           if (res.status === 404) {
             msg = `接口未实现：${options.method || 'GET'} ${path}`
           }
+          // 未登录 / 会话过期：通知全局登出（登录与认证接口本身除外）
+          if (res.status === 401 && path.indexOf('/auth/') !== 0) {
+            window.dispatchEvent(new CustomEvent('nginx:unauthorized'))
+          }
           throw new ApiError(String(msg), res.status)
         }
         return data
@@ -96,6 +100,14 @@ function request<T = unknown>(path: string, options: RequestOptions = {}): Promi
 }
 
 export const API = {
+  authStatus: () => request<unknown>('/api/auth/status'),
+  authSetup: (username: string, password: string) =>
+    request<unknown>('/api/auth/setup', { method: 'POST', body: { username, password } }),
+  authLogin: (username: string, password: string) =>
+    request<unknown>('/api/auth/login', { method: 'POST', body: { username, password } }),
+  authLogout: () => request<unknown>('/api/auth/logout', { method: 'POST' }),
+  authPassword: (oldPassword: string, newPassword: string) =>
+    request<unknown>('/api/auth/password', { method: 'POST', body: { oldPassword, newPassword } }),
   status: () => request<unknown>('/api/status'),
   load: () => request<unknown>('/api/load'),
   performance: () => request<unknown>('/api/performance'),

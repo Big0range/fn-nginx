@@ -1,6 +1,7 @@
 node_modules
 server/nginx/logs/
 server/nginx/history/
+server/data/
 *.fpk
 .workbuddy
 developer.csr

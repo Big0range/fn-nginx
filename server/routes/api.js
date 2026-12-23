@@ -6,12 +6,99 @@ var nginx = require('../utils/nginx');
 var logUtil = require('../utils/log');
 var sites = require('../utils/sites');
 var history = require('../utils/history');
+var auth = require('../utils/auth');
 
 var router = express.Router();
 
 // 接口数据都要求实时，禁用缓存避免 304 空响应
 router.use(function (req, res, next) {
   res.set('Cache-Control', 'no-store');
+  next();
+});
+
+/* ------------------------------ 认证 ------------------------------ */
+
+// 从请求里解析 token：优先 Authorization Bearer，其次 query、body、cookie
+function tokenOf(req) {
+  var header = req.get('authorization');
+  if (header && /^Bearer\s+/i.test(header)) return header.replace(/^Bearer\s+/i, '').trim();
+  if (req.query && req.query.token) return String(req.query.token);
+  if (req.body && req.body.token) return String(req.body.token);
+  if (req.cookies && req.cookies.token) return String(req.cookies.token);
+  return null;
+}
+
+function validateUsername(value) {
+  var v = String(value || '').trim();
+  if (!/^[A-Za-z0-9_.-]{1,32}$/.test(v)) throw fail('账号仅支持 1-32 位字母、数字、点、下划线、短横线');
+  return v;
+}
+
+function validatePassword(value) {
+  var v = String(value || '');
+  if (v.length < 6) throw fail('密码至少 6 位');
+  if (v.length > 128) throw fail('密码过长');
+  return v;
+}
+
+router.get('/auth/status', function (req, res) {
+  res.json({ setup: auth.isInitialized() });
+});
+
+router.post('/auth/setup', function (req, res, next) {
+  Promise.resolve()
+    .then(function () {
+      var username = validateUsername(req.body && req.body.username);
+      var password = validatePassword(req.body && req.body.password);
+      var result = auth.setup(username, password);
+      var login = auth.login(username, password);
+      res.cookie('token', login.token, { httpOnly: true, sameSite: 'lax' });
+      res.json({ ok: true, username: result.username, token: login.token });
+    })
+    .catch(next);
+});
+
+router.post('/auth/login', function (req, res, next) {
+  Promise.resolve()
+    .then(function () {
+      var username = validateUsername(req.body && req.body.username);
+      var password = String(req.body && req.body.password || '');
+      var result = auth.login(username, password);
+      res.cookie('token', result.token, { httpOnly: true, sameSite: 'lax' });
+      res.json({ ok: true, username: result.username, token: result.token });
+    })
+    .catch(next);
+});
+
+router.post('/auth/logout', function (req, res) {
+  auth.logout(tokenOf(req));
+  res.clearCookie('token');
+  res.json({ ok: true });
+});
+
+router.post('/auth/password', function (req, res, next) {
+  Promise.resolve()
+    .then(function () {
+      var token = tokenOf(req);
+      if (!auth.isValidToken(token)) throw fail('未登录或会话已过期', 401);
+      var username = auth.usernameOf(token);
+      var oldPassword = String(req.body && req.body.oldPassword || '');
+      var newPassword = validatePassword(req.body && req.body.newPassword);
+      auth.changePassword(username, oldPassword, newPassword);
+      // 修改后使旧会话全部失效，需重新登录
+      res.clearCookie('token');
+      res.json({ ok: true });
+    })
+    .catch(next);
+});
+
+/* ------------------------------ 登录校验 ------------------------------ */
+
+// 除认证接口外的所有 /api 请求都要求有效会话
+router.use(function (req, res, next) {
+  if (!auth.isValidToken(tokenOf(req))) {
+    return res.status(401).json({ message: '未登录或会话已过期', code: 'UNAUTHORIZED' });
+  }
   next();
 });
 
