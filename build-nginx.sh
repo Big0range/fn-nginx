@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# 若用 sh（dash）调用，自动重新以 bash 执行，避免 pipefail 等 bash 特性报错
+if [ -z "${BASH_VERSION:-}" ]; then
+    exec bash "$0" "$@"
+fi
 set -Eeuo pipefail
 
 # =========================================
