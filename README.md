@@ -162,3 +162,21 @@ location = /nginx_status {
 - 依赖 `nodejs_v24`（`install_dep_apps`），安装后由 `cmd/install_callback` 执行 `npm install`
 - 服务通过 `cmd/main` 启动，PID 记录在 `$TRIM_PKGVAR/app.pid`，日志写入 `$TRIM_PKGVAR/info.log`
 - 桌面入口为 iframe，经统一网关 `/app/simple-nginx` 访问（`app/ui/config`）
+
+### 重新编译 Nginx 二进制
+
+`build-nginx.sh` 会把 OpenSSL、PCRE2、zlib 的源码静态编译进 `app/server/nginx/sbin/nginx`，运行时不再依赖 `libssl.so.3`、`libcrypto.so.3`、`libpcre2-8.so`、`libz.so.1`，构建末尾会自动校验动态依赖。仅保留 glibc 等系统基础库，因此目标机器的 glibc 版本需不低于构建机（想兼容更老的系统，就在 glibc 更老的发行版/容器中构建）。
+
+```bash
+bash build-nginx.sh
+# 可选：覆盖默认版本
+NGINX_VERSION=1.28.0 OPENSSL_VERSION=3.5.10 PCRE2_VERSION=10.50 ZLIB_VERSION=1.3.2 bash build-nginx.sh
+```
+
+Windows 上可借助 Docker 构建（把 `<项目路径>` 换成实际绝对路径，Git Bash 下如 `/d/git/fnos-apps/fn-nginx`）：
+
+```bash
+docker run --rm -v "<项目路径>:/src" -w /src debian:11-slim \
+  bash -c "apt-get update && apt-get install -y --no-install-recommends \
+           build-essential wget perl ca-certificates && bash ./build-nginx.sh"
+```
