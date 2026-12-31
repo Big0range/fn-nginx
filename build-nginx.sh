@@ -21,7 +21,7 @@ set -Eeuo pipefail
 #   STATIC_LIBC=0  只静态 OpenSSL/PCRE2/zlib，libc 保持动态（不推荐）
 # =========================================
 
-NGINX_VERSION="${NGINX_VERSION:-1.28.0}"
+NGINX_VERSION="${NGINX_VERSION:-1.30.9}"
 OPENSSL_VERSION="${OPENSSL_VERSION:-3.5.10}"   # OpenSSL 3.5 LTS，支持至 2030-04
 PCRE2_VERSION="${PCRE2_VERSION:-10.50}"
 ZLIB_VERSION="${ZLIB_VERSION:-1.3.2}"
