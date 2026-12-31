@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 )
@@ -190,6 +191,21 @@ func orderedObjectKeys(raw json.RawMessage) ([]string, map[string]json.RawMessag
 		vals[key] = val
 	}
 	return keys, vals, true
+}
+
+// ensureExecutable 确保二进制具备可执行权限：打包、解压或跨系统拷贝可能丢失执行位，
+// 缺少时补上 0755（Windows 下无意义，直接跳过）。
+func ensureExecutable(path string) {
+	if runtime.GOOS == "windows" {
+		return
+	}
+	info, err := os.Stat(path)
+	if err != nil || info.IsDir() {
+		return
+	}
+	if info.Mode().Perm()&0o111 == 0 {
+		_ = os.Chmod(path, 0o755)
+	}
 }
 
 // copyDir 递归复制目录（文件权限保持一致）

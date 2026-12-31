@@ -8,7 +8,7 @@ set -Eeuo pipefail
 # =========================================
 # Nginx 完全静态二进制编译脚本
 # 平台：Linux x86_64
-# 输出：app/server/nginx/sbin/nginx
+# 输出：go-server/nginx/sbin/nginx（再执行 package-linux.sh 同步到 app/server）
 #
 # 默认完全静态链接（含 libc）：不依赖 libssl.so.3 / libc.so.6 等任何 .so，
 # 拷到任意 x86_64 Linux 都能跑，不受目标机 glibc 版本限制。
@@ -29,7 +29,7 @@ STATIC_LIBC="${STATIC_LIBC:-1}"
 
 PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
 BUILD_DIR="${PROJECT_DIR}/.build-nginx"
-OUTPUT_DIR="${PROJECT_DIR}/app/server/nginx/sbin"
+OUTPUT_DIR="${PROJECT_DIR}/go-server/nginx/sbin"
 
 NGINX_TAR="nginx-${NGINX_VERSION}.tar.gz"
 NGINX_URL="https://nginx.org/download/${NGINX_TAR}"

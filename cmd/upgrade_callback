@@ -12,7 +12,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PKG_NGINX_BIN="${TRIM_APPDEST}/server/nginx/sbin/nginx"
 PKG_STUB_CONF="${TRIM_APPDEST}/server/nginx/conf.d/stub_status.conf"
 
-# 运行时资源：与 app/server/config/index.js 保持一致
+# 运行时资源：与 go-server/config.go 保持一致
 RUN_BASE="${TRIM_PKGVAR}/nginx"
 RUN_BIN_DIR="${RUN_BASE}/sbin"
 RUN_BIN="${RUN_BIN_DIR}/nginx"
@@ -61,5 +61,13 @@ if ! cp -f "${PKG_STUB_CONF}" "${RUN_STUB_CONF}"; then
     exit 1
 fi
 chmod 0644 "${RUN_STUB_CONF}"
+
+# --- 3. 确保 Go 服务端可执行位 ---
+if [ -f "${TRIM_APPDEST}/server/go-server" ]; then
+    chmod 0755 "${TRIM_APPDEST}/server/go-server" || {
+        report_error "Upgrade: failed to chmod go-server binary."
+        exit 1
+    }
+fi
 
 exit 0

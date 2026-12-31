@@ -24,6 +24,9 @@ func initNginx() {
 			if err := copyDir(src, cfg.NginxP); err != nil {
 				logError("复制 nginx 目录失败", err)
 			}
+			// 复制后补齐可执行位，避免来源文件权限丢失导致启动失败
+			ensureExecutable(cfg.Nginx)
+			ensureExecutable(filepath.Join(cfg.NginxP, "nginx-control"))
 		}
 	}
 	if _, err := nginxStart(); err != nil {

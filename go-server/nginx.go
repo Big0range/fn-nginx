@@ -49,6 +49,8 @@ func execWithTimeout(cmd string, args []string, timeout time.Duration) (string, 
 }
 
 func runNginx(args ...string) (string, string, error) {
+	// 安装/解压后可能丢失可执行位，执行前兜底补上
+	ensureExecutable(cfg.Nginx)
 	stdout, stderr, err, timedOut := execWithTimeout(cfg.Nginx, args, execTimeout)
 	if err == nil {
 		return stdout, stderr, nil

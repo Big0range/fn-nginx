@@ -3,8 +3,8 @@ import vue from '@vitejs/plugin-vue'
 import { cpSync, rmSync } from 'node:fs'
 import { fileURLToPath, URL } from 'node:url'
 
-// 生产构建产物写入 app/server/public，由现有 Express 静态托管直接对外提供；
-// 构建完成后同步复制一份到 go-server/public，供独立的 Go 版服务直接使用。
+// 生产构建产物写入 app/server/public，由打包在应用目录内的 Go 服务静态托管；
+// 构建完成后同步复制一份到 go-server/public，供 go-server 本地独立运行使用。
 // 统一网关会把 /app/simple-nginx 前缀原样转发， Express 再剥掉该前缀，
 // 因此构建后的静态资源统一使用该前缀，dev 模式下仍使用根路径并代理到后端。
 export default defineConfig(({ command }) => ({

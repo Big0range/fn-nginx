@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-// Nginx 配置解析：站点 / 端口总览与日志文件发现（与 Node 版 utils/sites.js 一致）
+// Nginx 配置解析：站点 / 端口总览与日志文件发现
 // 只做轻量词法扫描，不追求完整 nginx 语义，覆盖常用指令即可。
 
 var reservedConfigs = []string{"stub_status.conf"}

@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-// 账号密码认证（无需数据库，凭证存本地 JSON 文件），与 Node 版 utils/auth.js 行为一致：
+// 账号密码认证（无需数据库，凭证存本地 JSON 文件）：
 //   - 凭证文件：AUTH_FILE（默认 <DATA_DIR>/auth.json）
 //   - 首次启动自动初始化为 admin / 123456（PBKDF2-SHA512 加盐哈希，不存明文）
 //   - 会话使用内存令牌，token 为随机 32 字节 hex，有效期 7 天
@@ -73,7 +73,7 @@ func isoNow() string {
 }
 
 func hashPassword(password, salt string) string {
-	// 与 Node crypto.pbkdf2Sync 一致：salt 使用其字符串内容的 UTF-8 字节（并非 hex 解码）
+	// salt 使用其字符串内容的 UTF-8 字节（并非 hex 解码）
 	key, err := pbkdf2.Key(sha512.New, password, []byte(salt), pbkdf2Iterations, pbkdf2KeyLen)
 	if err != nil {
 		return ""

@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// 极简 ZIP 读写（仅用标准库），与 Node 版 utils/zip.js 一致：
+// 极简 ZIP 读写（仅用标准库）：
 //   - 写入：deflate 压缩，体积不变大时回退为 store
 //   - 读取：支持 store(0) 与 deflate(8)，限制解压后总大小避免压缩炸弹
 

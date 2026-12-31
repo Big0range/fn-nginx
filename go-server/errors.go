@@ -5,7 +5,7 @@ import (
 	"net/http"
 )
 
-// APIError 对应 Node 端带 err.status 的业务错误，路由层统一转成 { message } JSON
+// APIError 表示带 HTTP 状态码的业务错误，路由层统一转成 { message } JSON
 type APIError struct {
 	Status  int
 	Message string

@@ -2,11 +2,11 @@
 
 在 fnOS 上管理一个内置 Nginx 的轻量面板：直接编辑配置、启动/停止/重载、查看负载与调整常用性能参数。
 
-前端是单文件页面（`app/server/public/index.html`，无 CDN 依赖），后端为 Express，负责读写 `nginx.conf`、`conf.d/*.conf` 并调用内置的 Nginx 二进制。
+前端为 Vue 3 + Naive UI 单页应用（构建产物在 `app/server/public/`，无 CDN 依赖），后端为 Go 服务（源码在 `go-server/`，仅用标准库），负责读写 `nginx.conf`、`conf.d/*.conf` 并调用内置的 Nginx 二进制。
 
 ## 功能
 
-- **账号登录**：首次启动自动初始化默认账号 `admin` / 密码 `123456`，凭证保存在 `$TRIM_PKGVAR/data/auth.json`（PBKDF2 加盐哈希，不存明文）；除登录相关接口外，所有管理接口都需要登录会话。登录后可在左侧边栏底部账号入口修改账号与密码、退出登录；仍使用默认密码时页面顶部会持续提醒
+- **账号登录**：首次启动自动初始化默认账号 `admin` / 密码 `123456`，凭证保存在 `$TRIM_PKGVAR/data/auth.json`（PBKDF2 加盐哈希，不存明文）；除登录相关接口外，所有管理接口都需要登录会话。登录后可在顶栏右上角账号入口修改账号与密码、退出登录；仍使用默认密码时页面顶部会持续提醒
 - **配置管理**：`conf.d/*.conf` 新建、编辑、删除；`nginx.conf` 主配置可直接编辑（不可删除）
   - Nginx 语法高亮、行号、Tab 缩进、`Ctrl/Cmd + S` 保存
   - 未保存切换文件时拦截提醒；文件名白名单校验，防路径穿越
@@ -21,77 +21,70 @@
 
 ```
 .
-├── manifest                  # fnOS 应用元信息（应用名、服务端口、依赖 nodejs_v24 等）
+├── manifest                  # fnOS 应用元信息（应用名、服务端口等）
 ├── fnpack                    # 打包工具
+├── package-linux.sh          # 构建 Go 服务端并组装 app/server/（不生成压缩包）
+├── build-nginx.sh            # 静态编译 Nginx 二进制到 go-server/nginx/sbin/nginx
 ├── cmd/                      # fnOS 生命周期脚本（main / install / uninstall / upgrade ...）
 ├── config/
 │   ├── privilege             # 运行权限（run-as: package）
 │   └── resource              # 共享目录声明
-├── app/
-│   ├── ui/                   # 桌面入口配置与图标
-│   │   └── config            # iframe 入口，经统一网关 /app/simple-nginx 访问
-│   └── server/
-│       ├── app.js            # Express 入口
-│       ├── routes/api.js     # 管理接口
-│       ├── utils/nginx.js    # 配置解析、进程控制、负载与性能参数
-│       ├── config/index.js   # 路径与环境变量统一出口
-│       ├── public/index.html # 管理页面
-│       └── nginx/
-│           ├── sbin/nginx    # Linux x86_64 二进制
-│           ├── conf/         # nginx.conf 及默认配置文件
-│           ├── conf.d/       # 站点配置目录
-│           └── nginx-control # 命令行启停脚本（start|stop|reload|test）
-└── nginx-demo.fpk            # 打包产物示例
+├── html/                     # 前端源码（Vue 3 + TypeScript + Naive UI + Vite）
+├── go-server/                # Go 服务端源码（独立自包含，含自带 nginx/ 与构建出的 public/）
+│   ├── *.go                  # 入口、接口、认证、nginx 控制、历史、日志、备份等
+│   ├── nginx/                # 内置 nginx 资源（conf、conf.d、html、sbin/nginx、nginx-control）
+│   └── public/               # 前端构建产物（npm run build 自动同步）
+└── app/
+    ├── ui/                   # 桌面入口配置与图标（iframe 经统一网关 /app/simple-nginx 访问）
+    └── server/               # fnOS 应用包内的服务端目录，由 package-linux.sh 生成：
+        ├── go-server         # Linux 可执行文件（Go 静态编译）
+        ├── public/           # 前端页面
+        └── nginx/            # 内置 nginx（不含 history/logs/data）
 ```
 
 ## 开发运行
 
+后端只有 Go 实现（`go-server/`），本地开发时后端与前端开发服务器分别启动：
+
 ```bash
-cd app/server
+# 终端 1：启动后端（默认 12400，读取 go-server/nginx 与 go-server/public）
+cd go-server
+go run .
+
+# 终端 2：启动前端开发服务器（热更新，/api 代理到 127.0.0.1:12400）
+cd html
 npm install
-npm start          # node ./bin/www
+npm run dev        # http://localhost:5173
 ```
 
-访问 `http://localhost:12400`（未设置环境变量时的默认端口）。本地未设置 `TRIM_APPDEST` 时只监听 TCP 端口，不启用统一网关。
+也可以不启前端开发服务器：`cd html && npm run build` 后直接访问 `http://localhost:12400`。未设置 `TRIM_APPDEST` 时只监听 TCP 端口，不启用统一网关；生产环境由 fnOS 注入 `TRIM_APPDEST` 后只监听 `${TRIM_APPDEST}/app.sock`。
 
-生产环境由 fnOS 注入 `TRIM_APPDEST` 后只监听 `${TRIM_APPDEST}/app.sock`，桌面入口通过统一网关打开：`https://<NAS 域名>/app/simple-nginx`。
+应用根目录优先取可执行文件所在目录（需含 `nginx/`），其次当前工作目录；生产环境设置 `TRIM_PKGVAR` 后 nginx 运行目录与数据目录分别落在 `$TRIM_PKGVAR/nginx`、`$TRIM_PKGVAR/data`，设置 `TRIM_APPDEST` 后监听 `${TRIM_APPDEST}/app.sock` 并自动把 `nginx/` 复制到运行目录后启动 Nginx。
 
-### Go 版服务（go-server）
+### 组装应用包服务端（package-linux.sh）
 
-`go-server/` 是与 `app/server` 完全独立的 Go 实现（仅使用标准库），接口、配置解析、账号认证、历史记录、备份 zip、环境变量与 Node 版保持一致，不引用 Node 服务的任何文件；自带的 `go-server/nginx` 与 `go-server/public` 均在本目录内。前端 `npm run build` 会同时产出 `app/server/public` 和 `go-server/public` 两份静态资源。
-
-```bash
-cd html && npm run build      # 同时生成 Node / Go 两份前端
-cd ../go-server
-go build -o go-server .       # 本地 Windows 开发
-GOOS=linux GOARCH=amd64 go build -o go-server .   # 部署到 fnOS 的 Linux 可执行文件
-./go-server                   # 默认端口 12400，读取同目录 nginx/、public/、data/
-```
-
-应用根目录优先取可执行文件所在目录（需含 `nginx/`），其次当前工作目录；生产环境设置 `TRIM_PKGVAR` 后 nginx 运行目录与数据目录分别落在 `$TRIM_PKGVAR/nginx`、`$TRIM_PKGVAR/data`，设置 `TRIM_APPDEST` 后监听 `${TRIM_APPDEST}/app.sock` 并自动把 `go-server/nginx` 复制到运行目录后启动 Nginx。
-
-### 打包为独立 Linux 目录（package-linux.sh）
-
-`package-linux.sh` 会把 Linux 版 `go-server` 可执行文件、前端页面 `public/` 和内置 `nginx/`（配置、站点、二进制、`nginx-control`）整合进一个自包含目录，并生成对应的 `.tar.gz`，不包含任何 Windows 产物：
+`package-linux.sh` 会编译 Linux 版 Go 服务端、准备前端页面并复制内置 `nginx/`，直接写入 `app/server/`，不生成压缩包，也不包含任何 Windows 可执行文件：
 
 ```bash
-./package-linux.sh                # 默认 linux/amd64，输出 dist/fn-nginx-linux-amd64/ 与同名 .tar.gz
+./package-linux.sh                # 默认 linux/amd64
 ARCH=arm64 ./package-linux.sh     # 交叉编译 arm64
 SKIP_WEB=1 ./package-linux.sh     # 跳过前端构建，复用已有 public
-MAKE_TAR=0 ./package-linux.sh     # 只生成目录，不压缩
+SKIP_GO=1 ./package-linux.sh      # 跳过 Go 编译，复用已有 app/server/go-server
+OUT_DIR=/path/to/dir ./package-linux.sh   # 输出到其他目录（独立部署目录）
 ```
 
-产物目录：
+生成的 `app/server/` 结构：
 
 ```
-dist/fn-nginx-linux-amd64/
+app/server/
 ├── go-server        # Linux 服务端（CGO 关闭、-s -w 静态编译）
-├── public/          # 前端页面
-├── nginx/           # sbin/nginx、conf、conf.d、html、nginx-control（不含 history/logs/data）
-└── README.txt       # 运行说明
+├── public/          # 前端页面（index.html + assets）
+└── nginx/           # sbin/nginx、conf、conf.d、html、nginx-control（不含 history/logs/data）
 ```
 
-解压到 Linux 后直接 `./go-server` 即可，默认端口 12400，首次启动自动初始化账号 `admin` / `123456`。
+在独立目录中直接 `./go-server` 即可运行，默认端口 12400，首次启动自动初始化账号 `admin` / `123456`。
+
+> 执行权限：在 Linux 上运行本脚本会为 `go-server`、`nginx/sbin/nginx`、`nginx/nginx-control` 设置 `0755`；若在 Windows Git Bash 下执行，脚本无法给 ELF 文件写可执行位（会给出提示），请在 Linux 上打包或手动 `chmod 755`。运行时也有兜底：`cmd/main` 启动前会补 `go-server` 的执行位，Go 服务执行 `nginx` 前及复制 `nginx/` 后也会自动补上可执行位。
 
 ### 在 Windows 上开发
 
@@ -116,22 +109,22 @@ dist/fn-nginx-linux-amd64/
 
 ## 路径与环境变量
 
-所有路径由 `app/server/config/index.js` 统一计算：
+所有路径由 `go-server/config.go` 统一计算（本地开发以 `go-server/` 目录为应用根目录）：
 
 | 变量                                | 说明                              | 生产环境                             | 本地开发                           |
 | ----------------------------------- | --------------------------------- | ------------------------------------ | ---------------------------------- |
 | `TRIM_PKGVAR`                       | 应用数据目录                      | 由 fnOS 注入                         | 未设置                             |
 | `TRIM_APPDEST`                      | 应用安装目录                      | 由 fnOS 注入，网关 Socket 为 `$TRIM_APPDEST/app.sock` | 未设置（不启用网关） |
 | `TRIM_SERVICE_PORT` / `wizard_port` | 服务端口                          | 由 fnOS 注入（对应 manifest 的 `service_port`） | 12400                    |
-| `NGINX`                             | nginx 二进制                      | `$TRIM_PKGVAR/nginx/sbin/nginx`      | `app/server/nginx/sbin/nginx`      |
-| `NGINX_P`                           | `-p` 前缀目录                     | `$TRIM_PKGVAR/nginx`                 | `app/server/nginx`                 |
-| `NGINX_C`                           | 主配置 `-c`                       | `$TRIM_PKGVAR/nginx/conf/nginx.conf` | `app/server/nginx/conf/nginx.conf` |
-| `NGINX_D`                           | 站点配置目录                      | `$TRIM_PKGVAR/nginx/conf.d`          | `app/server/nginx/conf.d`          |
+| `NGINX`                             | nginx 二进制                      | `$TRIM_PKGVAR/nginx/sbin/nginx`      | `go-server/nginx/sbin/nginx`       |
+| `NGINX_P`                           | `-p` 前缀目录                     | `$TRIM_PKGVAR/nginx`                 | `go-server/nginx`                  |
+| `NGINX_C`                           | 主配置 `-c`                       | `$TRIM_PKGVAR/nginx/conf/nginx.conf` | `go-server/nginx/conf/nginx.conf`  |
+| `NGINX_D`                           | 站点配置目录                      | `$TRIM_PKGVAR/nginx/conf.d`          | `go-server/nginx/conf.d`           |
 | `NGINX_STUB_URL`                    | 可选，直接指定 `stub_status` 地址 | —                                    | —                                  |
-| `DATA_DIR`                          | 应用持久化数据目录                | `$TRIM_PKGVAR/data`                  | `app/server/data`                  |
+| `DATA_DIR`                          | 应用持久化数据目录                | `$TRIM_PKGVAR/data`                  | `go-server/data`                   |
 | `AUTH_FILE`                         | 可选，覆盖账号凭证文件路径        | —                                    | 默认 `<DATA_DIR>/auth.json`        |
 
-> `nginx-control` 脚本使用的是 `$TRIM_APPDEST/app/server/nginx/sbin/nginx`、`$TRIM_PKGETC/nginx`、`$TRIM_PKGVAR/nginx`。部署时请保证它与管理接口实际读写的配置目录一致，否则页面里改的配置不会被真正加载。
+> `nginx-control` 脚本使用脚本所在 `nginx/` 目录下的 `sbin/nginx`（不依赖安装路径），配置目录为 `$TRIM_PKGETC/nginx`、运行目录为 `$TRIM_PKGVAR/nginx`。部署时请保证它与管理接口实际读写的配置目录一致，否则页面里改的配置不会被真正加载。
 
 ## HTTP 接口
 
@@ -180,7 +173,7 @@ dist/fn-nginx-linux-amd64/
 
 ## 负载数据说明
 
-- 连接与请求统计依赖 Nginx 的 `stub_status` 模块（`http_stub_status_module`）。**该模块不是 Nginx 默认编译项**，当前仓库自带的 `app/server/nginx/sbin/nginx`（1.16.1）未使用 `--with-http_stub_status_module` 编译，因此连接与请求数据不可用，面板会明确提示模块缺失。需要使用该统计时，请自行编译包含 `--with-http_stub_status_module` 的 Nginx 并替换二进制。
+- 连接与请求统计依赖 Nginx 的 `stub_status` 模块（`http_stub_status_module`）。**该模块不是 Nginx 默认编译项**，当前仓库自带的 `go-server/nginx/sbin/nginx`（1.16.1）未使用 `--with-http_stub_status_module` 编译，因此连接与请求数据不可用，面板会明确提示模块缺失。需要使用该统计时，请自行编译包含 `--with-http_stub_status_module` 的 Nginx 并替换二进制。
 - 二进制支持该模块后，在主配置或站点配置中添加：
 
 ```nginx
@@ -202,16 +195,17 @@ location = /nginx_status {
 在 Linux / fnOS 环境下执行（`fnpack` 为 Linux 二进制）：
 
 ```bash
+./package-linux.sh  # 先组装 app/server/（go-server 二进制 + public + nginx）
 ./fnpack build      # 生成 .fpk 安装包
 ```
 
-- 依赖 `nodejs_v24`（`install_dep_apps`），安装后由 `cmd/install_callback` 执行 `npm install`
-- 服务通过 `cmd/main` 启动，PID 记录在 `$TRIM_PKGVAR/app.pid`，日志写入 `$TRIM_PKGVAR/info.log`
+- 不再依赖 `nodejs_v24`，`app/server/go-server` 为静态编译的 Linux 可执行文件
+- 服务通过 `cmd/main` 直接启动 `${TRIM_APPDEST}/server/go-server`，PID 记录在 `$TRIM_PKGVAR/app.pid`，日志写入 `$TRIM_PKGVAR/info.log`
 - 桌面入口为 iframe，经统一网关 `/app/simple-nginx` 访问（`app/ui/config`）
 
 ### 重新编译 Nginx 二进制
 
-`build-nginx.sh` 会把 OpenSSL、PCRE2、zlib 以及 libc 全部静态链接进 `app/server/nginx/sbin/nginx`，产物不依赖 `libssl.so.3`、`libc.so.6` 等任何 `.so`，拷到任意 x86_64 Linux 都能运行，不受目标机 glibc 版本限制（避免 `version 'GLIBC_2.34' not found`）。构建末尾会自动校验动态依赖，若仍有 `.so` 依赖则直接报错。
+`build-nginx.sh` 会把 OpenSSL、PCRE2、zlib 以及 libc 全部静态链接进 `go-server/nginx/sbin/nginx`（之后执行 `./package-linux.sh` 会同步到 `app/server/nginx/sbin/nginx`），产物不依赖 `libssl.so.3`、`libc.so.6` 等任何 `.so`，拷到任意 x86_64 Linux 都能运行，不受目标机 glibc 版本限制（避免 `version 'GLIBC_2.34' not found`）。构建末尾会自动校验动态依赖，若仍有 `.so` 依赖则直接报错。
 
 **推荐在 Alpine（musl）容器中构建**，避免 glibc 静态链接在域名解析（NSS）上的限制：
 

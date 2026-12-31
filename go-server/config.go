@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 )
 
-// Config 保存服务运行所需的全部路径，规则与 Node 版 app/server/config/index.js 保持一致：
+// Config 保存服务运行所需的全部路径：
 //   - 生产环境（设置 TRIM_PKGVAR）：nginx 运行在 $TRIM_PKGVAR/nginx，数据在 $TRIM_PKGVAR/data
 //   - 本地开发（未设置）：都以本程序所在应用目录（含 nginx 的目录）为基准
 type Config struct {

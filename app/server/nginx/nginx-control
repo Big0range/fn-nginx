@@ -1,7 +1,10 @@
 #!/bin/bash
 set -e
 
-NGINX="$TRIM_APPDEST/app/server/nginx/sbin/nginx"
+
+# 使用脚本自己所在 nginx 目录下的二进制，不依赖应用安装路径
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+NGINX="$SCRIPT_DIR/sbin/nginx"
 
 CONF_DIR="$TRIM_PKGETC/nginx"
 RUNTIME_DIR="$TRIM_PKGVAR/nginx"

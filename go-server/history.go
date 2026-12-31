@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// 配置历史版本记录（与 Node 版 utils/history.js 一致）：
+// 配置历史版本记录：
 // 每次成功修改配置后把内容快照写入 NGINX_P/history 下：
 //   history/main/<id>.json
 //   history/files/<name>/<id>.json
