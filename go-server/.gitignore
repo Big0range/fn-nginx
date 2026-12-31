@@ -3,3 +3,4 @@ nginx/logs
 nginx/history
 public
 data
+nginx/sbin/nginx
