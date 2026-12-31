@@ -202,6 +202,7 @@ location = /nginx_status {
 - 不再依赖 `nodejs_v24`，`app/server/go-server` 为静态编译的 Linux 可执行文件
 - 服务通过 `cmd/main` 直接启动 `${TRIM_APPDEST}/server/go-server`，PID 记录在 `$TRIM_PKGVAR/app.pid`，日志写入 `$TRIM_PKGVAR/info.log`
 - 桌面入口为 iframe，经统一网关 `/app/simple-nginx` 访问（`app/ui/config`）
+- 卸载流程：`cmd/uninstall_init` 先停止 nginx 与 Go 服务；`cmd/uninstall_callback` 清空 `$TRIM_PKGVAR` 下全部运行期文件（`nginx/` 运行目录与日志、`history/` 历史版本、`data/` 账号凭证、`info.log`、`app.pid`、隐藏缓存文件等，并在目录清空后移除目录本身）以及残留的 `$TRIM_APPDEST/app.sock`。用户共享目录里的站点文件不会被删除。
 
 ### 重新编译 Nginx 二进制
 
