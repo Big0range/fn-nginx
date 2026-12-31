@@ -6,6 +6,7 @@
 
 ## 功能
 
+- **账号登录**：首次启动自动初始化默认账号 `admin` / 密码 `123456`，凭证保存在 `$TRIM_PKGVAR/data/auth.json`（PBKDF2 加盐哈希，不存明文）；除登录相关接口外，所有管理接口都需要登录会话。登录后可在左侧边栏底部账号入口修改账号与密码、退出登录；仍使用默认密码时页面顶部会持续提醒
 - **配置管理**：`conf.d/*.conf` 新建、编辑、删除；`nginx.conf` 主配置可直接编辑（不可删除）
   - Nginx 语法高亮、行号、Tab 缩进、`Ctrl/Cmd + S` 保存
   - 未保存切换文件时拦截提醒；文件名白名单校验，防路径穿越
@@ -90,6 +91,8 @@ npm start          # node ./bin/www
 | `NGINX_C`                           | 主配置 `-c`                       | `$TRIM_PKGVAR/nginx/conf/nginx.conf` | `app/server/nginx/conf/nginx.conf` |
 | `NGINX_D`                           | 站点配置目录                      | `$TRIM_PKGVAR/nginx/conf.d`          | `app/server/nginx/conf.d`          |
 | `NGINX_STUB_URL`                    | 可选，直接指定 `stub_status` 地址 | —                                    | —                                  |
+| `DATA_DIR`                          | 应用持久化数据目录                | `$TRIM_PKGVAR/data`                  | `app/server/data`                  |
+| `AUTH_FILE`                         | 可选，覆盖账号凭证文件路径        | —                                    | 默认 `<DATA_DIR>/auth.json`        |
 
 > `nginx-control` 脚本使用的是 `$TRIM_APPDEST/app/server/nginx/sbin/nginx`、`$TRIM_PKGETC/nginx`、`$TRIM_PKGVAR/nginx`。部署时请保证它与管理接口实际读写的配置目录一致，否则页面里改的配置不会被真正加载。
 
@@ -101,6 +104,10 @@ npm start          # node ./bin/www
 
 | 方法   | 路径                                       | 说明                                     |
 | ------ | ------------------------------------------ | ---------------------------------------- |
+| GET    | `/api/auth/status`                         | 登录状态 `{ authenticated, username, usingDefault }` |
+| POST   | `/api/auth/login`                          | 登录，body `{ username, password }`，成功后写入 HttpOnly 会话 Cookie `nginx_sid` |
+| POST   | `/api/auth/logout`                         | 退出登录并清除会话                       |
+| POST   | `/api/auth/account`                        | 修改账号/密码，body `{ username?, currentPassword, newPassword? }` |
 | GET    | `/api/configs`                             | `conf.d` 配置列表 + 主配置元信息         |
 | GET    | `/api/configs/:name`                       | 读取单个配置文件 `{ content }`           |
 | PUT    | `/api/configs/:name`                       | 新建或覆盖，body `{ content }`           |
@@ -120,6 +127,8 @@ npm start          # node ./bin/www
 | POST   | `/api/logs/clear`                          | 清空日志文件，body `{ source }`          |
 | POST   | `/api/logs/delete`                         | 删除日志文件，body `{ source }`          |
 | POST   | `/api/start` / `/api/stop` / `/api/reload` | 启动 / 强制停止 / 重载 Nginx             |
+
+除 `/api/auth/status`、`/api/auth/login`、`/api/auth/logout` 外，以上接口均需携带有效会话 Cookie（HttpOnly `nginx_sid`）。登录失败连续 8 次会锁定 60 秒；修改密码后其他已登录会话自动失效。
 
 配置文件名校验规则：`[A-Za-z0-9_][A-Za-z0-9._-]*.conf`，禁止以 `.` 开头及包含 `..`。
 

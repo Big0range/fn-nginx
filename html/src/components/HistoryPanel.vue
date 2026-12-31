@@ -1,8 +1,19 @@
 <script setup lang="ts">
+import { computed, ref } from 'vue'
 import { NButton, NTag } from 'naive-ui'
 import { store } from '../store'
+import { diffLines } from '../utils'
 
 const s = store.state
+
+/** 预览模式：内容 / 与当前已保存版本对比 */
+const diffMode = ref(false)
+const currentContent = computed(() => (s.active === s.historyName ? s.savedContent : ''))
+const diffRows = computed(() => {
+  if (!s.historyPreview) return []
+  return diffLines(s.historyPreview.content, currentContent.value)
+})
+const diffHasChange = computed(() => diffRows.value.some((row) => row.type !== 'same'))
 
 type TagType = 'default' | 'primary' | 'info' | 'success' | 'warning' | 'error'
 
@@ -111,7 +122,7 @@ function formatSize(size: number): string {
 
       <div class="history-preview">
         <div v-if="!s.historyPreviewId" class="history-preview-hint">
-          选择左侧某个版本，点击“查看”预览内容，点击“回滚”恢复到该版本。
+          选择左侧某个版本，点击“查看”预览内容，可切换“对比当前”查看与当前文件的差异，点击“回滚”恢复到该版本。
         </div>
         <div v-else-if="s.historyPreviewLoading" class="history-preview-hint">
           正在加载版本内容…
@@ -126,8 +137,42 @@ function formatSize(size: number): string {
               {{ actionLabel(s.historyPreview.action) }}
             </NTag>
             <span>{{ formatSize(s.historyPreview.size) }}</span>
+            <div class="history-mode" role="group" aria-label="预览模式">
+              <button
+                type="button"
+                class="history-mode-btn"
+                :class="{ 'is-active': !diffMode }"
+                @click="diffMode = false"
+              >
+                内容
+              </button>
+              <button
+                type="button"
+                class="history-mode-btn"
+                :class="{ 'is-active': diffMode }"
+                @click="diffMode = true"
+              >
+                对比当前
+              </button>
+            </div>
           </div>
-          <pre class="history-preview-code">{{ s.historyPreview.content }}</pre>
+          <pre v-if="!diffMode" class="history-preview-code">{{ s.historyPreview.content }}</pre>
+          <div v-else-if="!diffHasChange" class="history-diff-empty">
+            与当前文件内容一致，没有差异
+          </div>
+          <div v-else class="history-diff">
+            <div
+              v-for="(row, idx) in diffRows"
+              :key="idx"
+              class="diff-row"
+              :class="`is-${row.type}`"
+            >
+              <span class="diff-no">{{ row.oldNo ?? '' }}</span>
+              <span class="diff-no">{{ row.newNo ?? '' }}</span>
+              <span class="diff-sign">{{ row.type === 'add' ? '+' : row.type === 'del' ? '-' : ' ' }}</span>
+              <span class="diff-text">{{ row.text || ' ' }}</span>
+            </div>
+          </div>
         </template>
       </div>
     </div>

@@ -1,8 +1,27 @@
+/** 认证会话阶段：loading 校验中 / login 未登录 / authed 已登录 */
+export type AuthPhase = 'loading' | 'login' | 'authed'
+
+/** 修改账号密码提交内容 */
+export interface AccountPayload {
+  username?: string
+  currentPassword: string
+  newPassword?: string
+}
+
+/** 修改账号密码结果 */
+export interface AccountResult {
+  ok: boolean
+  username: string
+  usingDefault: boolean
+}
+
 /** 配置文件列表项 / 主配置元信息 */
 export interface ConfigFile {
   name: string
   size?: number
   mtime?: string | number
+  /** 是否启用（停用文件在磁盘上为 xxx.conf.disabled） */
+  enabled?: boolean
 }
 
 /** 后端 /api/status 归一化后的状态 */
@@ -52,7 +71,7 @@ export interface PerfItem {
 export type ActiveKind = 'main' | 'file' | 'draft'
 
 /** 正在执行的耗时操作 */
-export type BusyKind = 'start' | 'stop' | 'reload' | 'save' | 'delete' | null
+export type BusyKind = 'start' | 'stop' | 'reload' | 'save' | 'delete' | 'rename' | 'toggle' | 'backup' | null
 
 /** 列表加载状态 */
 export type ListStatus = 'loading' | 'ready' | 'error'
@@ -211,4 +230,25 @@ export interface HistoryRestoreResult {
   checked?: boolean
   output?: string
   restoredFrom?: string
+}
+
+/* ============================ 配置备份 ============================ */
+
+export interface BackupImportResult {
+  ok: boolean
+  imported: string[]
+  skipped: string[]
+  checked?: boolean
+  output?: string
+}
+
+/* ============================ 历史差异对比 ============================ */
+
+export type DiffType = 'same' | 'add' | 'del'
+
+export interface DiffLine {
+  type: DiffType
+  oldNo: number | null
+  newNo: number | null
+  text: string
 }

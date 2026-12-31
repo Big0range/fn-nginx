@@ -1,4 +1,6 @@
 import type {
+  AccountResult,
+  BackupImportResult,
   ConfigFile,
   HistoryDetail,
   HistoryItem,
@@ -33,6 +35,8 @@ export class ApiError extends Error {
 interface RequestOptions {
   method?: string
   body?: unknown
+  /** 直接作为请求体发送的二进制内容（如 zip 上传） */
+  rawBody?: Blob
 }
 
 /** 带 20s 超时与统一错误归一化的请求层 */
@@ -47,7 +51,10 @@ function request<T = unknown>(path: string, options: RequestOptions = {}): Promi
     headers: {},
     signal: controller.signal,
   }
-  if (options.body !== undefined) {
+  if (options.rawBody !== undefined) {
+    ;(init.headers as Record<string, string>)['Content-Type'] = 'application/zip'
+    init.body = options.rawBody
+  } else if (options.body !== undefined) {
     ;(init.headers as Record<string, string>)['Content-Type'] = 'application/json'
     init.body = JSON.stringify(options.body)
   }
@@ -75,6 +82,10 @@ function request<T = unknown>(path: string, options: RequestOptions = {}): Promi
           if (res.status === 404) {
             msg = `接口未实现：${options.method || 'GET'} ${path}`
           }
+          // 未登录或会话过期：通知全局回到登录页（认证接口本身的 401 交给调用方处理）
+          if (res.status === 401 && path.indexOf('/api/auth/') !== 0) {
+            window.dispatchEvent(new CustomEvent('nginx:unauthorized'))
+          }
           throw new ApiError(String(msg), res.status)
         }
         return data
@@ -96,6 +107,15 @@ function request<T = unknown>(path: string, options: RequestOptions = {}): Promi
 }
 
 export const API = {
+  authStatus: () => request<unknown>('/api/auth/status'),
+  authLogin: (username: string, password: string) =>
+    request<unknown>('/api/auth/login', { method: 'POST', body: { username, password } }),
+  authLogout: () => request<unknown>('/api/auth/logout', { method: 'POST' }),
+  authUpdateAccount: (payload: {
+    username?: string
+    currentPassword: string
+    newPassword?: string
+  }) => request<unknown>('/api/auth/account', { method: 'POST', body: payload }),
   status: () => request<unknown>('/api/status'),
   load: () => request<unknown>('/api/load'),
   performance: () => request<unknown>('/api/performance'),
@@ -122,6 +142,21 @@ export const API = {
     }),
   remove: (name: string) =>
     request<unknown>(`/api/configs/${encodeURIComponent(name)}`, { method: 'DELETE' }),
+  rename: (name: string, newName: string) =>
+    request<unknown>(`/api/configs/${encodeURIComponent(name)}/rename`, {
+      method: 'POST',
+      body: { newName },
+    }),
+  toggle: (name: string, enabled: boolean) =>
+    request<unknown>(`/api/configs/${encodeURIComponent(name)}/toggle`, {
+      method: 'POST',
+      body: { enabled },
+    }),
+  importBackup: (file: Blob, mode: 'skip' | 'overwrite') =>
+    request<unknown>(`/api/backup/import?mode=${mode}`, {
+      method: 'POST',
+      rawBody: file,
+    }),
   readMain: () => request<unknown>('/api/main-config'),
   writeMain: (content: string) =>
     request<unknown>('/api/main-config', { method: 'PUT', body: { content } }),
@@ -142,6 +177,10 @@ export const API = {
 
 export function logDownloadUrl(source: string): string {
   return `${BASE}/api/logs/download?source=${encodeURIComponent(source)}`
+}
+
+export function backupExportUrl(): string {
+  return `${BASE}/api/backup/export`
 }
 
 /* ============================ 响应归一化 ============================ */
@@ -166,6 +205,7 @@ export function normalizeList(payload: unknown): ConfigFile[] {
         | string
         | number
         | undefined,
+      enabled: obj.enabled !== false,
     })
   })
   out.sort((a, b) => a.name.localeCompare(b.name))
@@ -400,5 +440,27 @@ export function normalizeRestoreResult(payload: unknown): HistoryRestoreResult {
     checked: typeof p.checked === 'boolean' ? p.checked : undefined,
     output: typeof p.output === 'string' ? p.output : undefined,
     restoredFrom: typeof p.restoredFrom === 'string' ? p.restoredFrom : undefined,
+  }
+}
+
+export function normalizeBackupResult(payload: unknown): BackupImportResult {
+  const p = payload && typeof payload === 'object' ? (payload as Record<string, unknown>) : {}
+  const list = (v: unknown): string[] =>
+    Array.isArray(v) ? v.map((x) => String(x)).filter(Boolean) : []
+  return {
+    ok: p.ok !== false,
+    imported: list(p.imported),
+    skipped: list(p.skipped),
+    checked: typeof p.checked === 'boolean' ? p.checked : undefined,
+    output: typeof p.output === 'string' ? p.output : undefined,
+  }
+}
+
+export function normalizeAccountResult(payload: unknown): AccountResult {
+  const p = payload && typeof payload === 'object' ? (payload as Record<string, unknown>) : {}
+  return {
+    ok: p.ok !== false,
+    username: typeof p.username === 'string' ? p.username : '',
+    usingDefault: p.usingDefault === true,
   }
 }

@@ -4,6 +4,7 @@ import {
   ChatbubbleEllipsesOutline as FeedbackIcon,
   DocumentTextOutline as LogIcon,
   GlobeOutline as GlobeIcon,
+  PersonCircleOutline as AccountIcon,
   PulseOutline as ActivityIcon,
   SpeedometerOutline as GaugeIcon,
   TimeOutline as HistoryIcon,
@@ -14,6 +15,7 @@ import LogPanel from './LogPanel.vue'
 import OverviewPanel from './OverviewPanel.vue'
 import HistoryPanel from './HistoryPanel.vue'
 import FeedbackPanel from './FeedbackPanel.vue'
+import AccountPanel from './AccountPanel.vue'
 import { store } from '../store'
 
 const s = store.state
@@ -113,6 +115,25 @@ const s = store.state
       </div>
     </template>
     <HistoryPanel />
+  </NModal>
+
+  <NModal
+    :show="s.accountModalOpen"
+    :mask-closable="true"
+    :close-on-esc="false"
+    :auto-focus="false"
+    preset="card"
+    class="panel-modal account-modal"
+    :style="{ width: 'min(440px, calc(100vw - 32px))' }"
+    @update:show="(v: boolean) => (v ? store.openAccountModal() : store.closeAccountModal())"
+  >
+    <template #header>
+      <div class="panel-modal-header">
+        <span class="panel-modal-icon"><NIcon :size="17"><AccountIcon /></NIcon></span>
+        <span>账号与密码</span>
+      </div>
+    </template>
+    <AccountPanel />
   </NModal>
 
   <NModal

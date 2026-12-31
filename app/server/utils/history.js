@@ -254,6 +254,50 @@ async function get(kind, name, id) {
   }
 }
 
+/**
+ * 配置文件重命名后迁移历史目录：
+ * - 把旧名称下的记录搬到新名称目录，并更新记录内的 name 字段（get 会校验 name）
+ * - 目标目录已有同名记录时保留目标文件，避免覆盖
+ */
+async function rename(kind, oldName, newName) {
+  var from = targetDir(kind, oldName);
+  var to = targetDir(kind, newName);
+  if (from === to) return;
+
+  var names;
+  try {
+    names = await fs.promises.readdir(from);
+  } catch (e) {
+    if (e.code === 'ENOENT') return;
+    throw e;
+  }
+
+  await fs.promises.mkdir(to, { recursive: true });
+  for (var i = 0; i < names.length; i++) {
+    var file = names[i];
+    if (!/\.json$/i.test(file)) continue;
+    var src = path.join(from, file);
+    var dest = path.join(to, file);
+    try {
+      await fs.promises.access(dest);
+      continue;
+    } catch (e) {
+      if (e.code !== 'ENOENT') throw e;
+    }
+    var parsed;
+    try {
+      parsed = JSON.parse(await fs.promises.readFile(src, 'utf8'));
+    } catch (e) {
+      continue;
+    }
+    if (!parsed || parsed.kind !== kind) continue;
+    parsed.name = kind === 'main' ? path.basename(config.NGINX_C) : newName;
+    await fs.promises.writeFile(dest, JSON.stringify(parsed, null, 2), 'utf8');
+    await fs.promises.unlink(src);
+  }
+  await fs.promises.rmdir(from).catch(function () {});
+}
+
 module.exports = {
   HISTORY_DIR: HISTORY_DIR,
   MAX_VERSIONS: MAX_VERSIONS,
@@ -261,6 +305,7 @@ module.exports = {
   recordWrite: recordWrite,
   recordDelete: recordDelete,
   recordRestore: recordRestore,
+  rename: rename,
   list: list,
   get: get,
 };

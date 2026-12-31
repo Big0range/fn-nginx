@@ -7,6 +7,7 @@ const fs = require('fs');
 var indexRouter = require('./routes/index');
 var usersRouter = require('./routes/users');
 var apiRouter = require('./routes/api');
+var auth = require('./utils/auth');
 /**
  * ./app/server/nginx/sbin/nginx -p "$(pwd)/app/server/nginx/" -c conf/nginx.conf -s reload
  */
@@ -31,6 +32,13 @@ try {
   initNginx()
 } catch (error) {
   console.error('初始化 nginx 失败', error);
+}
+
+// 首次启动自动初始化默认账号 admin / 123456，凭证文件不存在时写入
+try {
+  auth.ensureInitialized();
+} catch (error) {
+  console.error('初始化账号凭证失败', error);
 }
 
 // 管理接口需要实时数据，关闭 ETag 以免返回 304 空响应

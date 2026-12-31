@@ -1,6 +1,9 @@
 import { reactive } from 'vue'
 import {
   API,
+  backupExportUrl,
+  normalizeAccountResult,
+  normalizeBackupResult,
   normalizeContent,
   normalizeHistoryDetail,
   normalizeHistoryList,
@@ -15,7 +18,10 @@ import {
   normalizeWriteResult,
 } from './api'
 import type {
+  AccountPayload,
   ActiveKind,
+  AuthPhase,
+  BackupImportResult,
   BusyKind,
   ConfigFile,
   DialogOptions,
@@ -40,6 +46,7 @@ import type {
 import {
   byteLength,
   CONFIG_TEMPLATES,
+  extractErrorLine,
   FILE_TEMPLATE,
   groupConfigTemplates,
   PERF_PATTERNS,
@@ -127,6 +134,22 @@ interface AppState {
   historyPreviewLoading: boolean
   historyPreviewError: string
   feedbackModalOpen: boolean
+  /** 保存/校验失败时定位到的错误行（1 起始），null 表示无 */
+  errorLine: number | null
+  /** 每次定位错误行递增，供编辑器触发滚动 */
+  errorSeq: number
+  /** 正在切换启用状态的配置文件名 */
+  toggleTarget: string | null
+  /** 登录认证阶段 */
+  authPhase: AuthPhase
+  authUsername: string
+  /** 当前是否仍在使用默认密码 123456 */
+  authUsingDefault: boolean
+  authLoading: boolean
+  authError: string
+  accountModalOpen: boolean
+  /** 是否关闭了默认密码提醒条 */
+  defaultPwDismissed: boolean
 }
 
 function readStoredFlag(key: string): boolean {
@@ -218,6 +241,16 @@ const state = reactive<AppState>({
   historyPreviewLoading: false,
   historyPreviewError: '',
   feedbackModalOpen: false,
+  errorLine: null,
+  errorSeq: 0,
+  toggleTarget: null,
+  authPhase: 'loading',
+  authUsername: '',
+  authUsingDefault: false,
+  authLoading: false,
+  authError: '',
+  accountModalOpen: false,
+  defaultPwDismissed: false,
 })
 
 /* ============================ Toast ============================ */
@@ -515,6 +548,162 @@ function loadAppVersion(): Promise<void> {
     })
 }
 
+/* ============================ 认证 ============================ */
+
+/** 登录成功后加载业务数据（主界面挂载后执行） */
+function bootstrapData(): void {
+  loadAppVersion()
+  void loadFiles({ autoSelect: true })
+  void refreshStatus(true)
+}
+
+function initAuth(): Promise<void> {
+  state.authPhase = 'loading'
+  state.authError = ''
+  return API.authStatus()
+    .then((data) => {
+      const p = data && typeof data === 'object' ? (data as Record<string, unknown>) : {}
+      state.authUsingDefault = p.usingDefault === true
+      if (p.authenticated === true) {
+        state.authUsername = typeof p.username === 'string' ? p.username : ''
+        state.authPhase = 'authed'
+      } else {
+        state.authUsername = ''
+        state.authPhase = 'login'
+      }
+    })
+    .catch((err: unknown) => {
+      // 无法访问后端时停在登录页并提示，用户重试登录也会再次尝试
+      state.authPhase = 'login'
+      state.authUsername = ''
+      state.authError = err instanceof Error ? err.message : '无法连接后端服务'
+    })
+}
+
+function submitLogin(username: string, password: string): Promise<void> {
+  if (state.authLoading) return Promise.resolve()
+  const u = username.trim()
+  state.authError = ''
+  if (!u) {
+    state.authError = '请输入账号'
+    return Promise.resolve()
+  }
+  if (!password) {
+    state.authError = '请输入密码'
+    return Promise.resolve()
+  }
+
+  state.authLoading = true
+  return API.authLogin(u, password)
+    .then((data) => {
+      const p = data && typeof data === 'object' ? (data as Record<string, unknown>) : {}
+      state.authUsername = typeof p.username === 'string' ? p.username : u
+      state.authUsingDefault = p.usingDefault === true
+      state.authPhase = 'authed'
+      state.authError = ''
+      state.defaultPwDismissed = false
+      bootstrapData()
+    })
+    .catch((err: unknown) => {
+      state.authError = err instanceof Error ? err.message : '登录失败'
+    })
+    .finally(() => {
+      state.authLoading = false
+    })
+}
+
+function resetAuthState(): void {
+  state.authPhase = 'login'
+  state.authUsername = ''
+  state.authUsingDefault = false
+  state.authError = ''
+  state.navOpen = false
+  state.accountModalOpen = false
+  state.loadModalOpen = false
+  state.perfModalOpen = false
+  state.perfEditing = false
+  state.logModalOpen = false
+  state.overviewModalOpen = false
+  state.historyModalOpen = false
+  state.feedbackModalOpen = false
+}
+
+function logout(): Promise<void> {
+  return API.authLogout()
+    .catch(() => {
+      /* 忽略登出请求失败，本地直接回到登录页 */
+    })
+    .then(() => {
+      resetAuthState()
+      toast('已退出登录', 'info')
+      // 刷新认证状态，保证默认密码提示与预填账号准确
+      void initAuth()
+    })
+}
+
+/** 接口返回 401 时由全局事件触发：会话过期回到登录页 */
+function handleUnauthorized(): void {
+  if (state.authPhase !== 'authed') return
+  resetAuthState()
+  state.authError = '登录已过期，请重新登录'
+}
+
+function openAccountModal(): void {
+  state.accountModalOpen = true
+}
+
+function closeAccountModal(): void {
+  state.accountModalOpen = false
+}
+
+function dismissDefaultPwWarning(): void {
+  state.defaultPwDismissed = true
+}
+
+/**
+ * 修改账号 / 密码：成功返回 null，失败返回错误文案（供弹窗内联展示）
+ */
+function updateAccount(payload: AccountPayload): Promise<string | null> {
+  if (state.authLoading) return Promise.resolve(null)
+  const username = payload.username === undefined ? undefined : payload.username.trim()
+  const currentPassword = String(payload.currentPassword || '')
+  const newPassword = String(payload.newPassword || '')
+
+  if (!currentPassword) return Promise.resolve('请输入当前密码')
+  if (username !== undefined && !/^[A-Za-z0-9_.-]{1,32}$/.test(username)) {
+    return Promise.resolve('账号仅支持 1-32 位字母、数字、点、下划线、短横线')
+  }
+  if (newPassword) {
+    if (newPassword.length < 6) return Promise.resolve('新密码至少 6 位')
+    if (newPassword.length > 128) return Promise.resolve('新密码过长（最多 128 位）')
+    if (newPassword === currentPassword) return Promise.resolve('新密码不能与当前密码相同')
+  }
+  if ((username === undefined || username === state.authUsername) && !newPassword) {
+    return Promise.resolve('账号信息没有变化')
+  }
+
+  state.authLoading = true
+  return API.authUpdateAccount({
+    username: username,
+    currentPassword: currentPassword,
+    newPassword: newPassword || undefined,
+  })
+    .then((data) => {
+      const res = normalizeAccountResult(data)
+      const message = newPassword ? '密码已修改，请使用新密码重新登录' : '账号已修改，请使用新账号重新登录'
+      // 服务端已使所有会话失效，前端回到登录页并保留新账号用于预填
+      resetAuthState()
+      if (res.username) state.authUsername = res.username
+      state.authError = message
+      toast(message, 'success')
+      return null
+    })
+    .catch((err: unknown) => (err instanceof Error ? err.message : '修改失败'))
+    .finally(() => {
+      state.authLoading = false
+    })
+}
+
 /* ============================ 文件列表 ============================ */
 function loadFiles(options: { autoSelect?: boolean } = {}): Promise<void> {
   if (state.listStatus !== 'ready') {
@@ -559,8 +748,15 @@ function confirmDiscard(): Promise<boolean> {
 let openSeq = 0
 
 function openFile(name: string, kind: ActiveKind = 'file', force = false): Promise<boolean> {
-  if (!force && (state.busy === 'save' || state.busy === 'delete')) {
-    toast('正在保存或删除文件，请稍候', 'error')
+  if (
+    !force &&
+    (state.busy === 'save' ||
+      state.busy === 'delete' ||
+      state.busy === 'rename' ||
+      state.busy === 'toggle' ||
+      state.busy === 'backup')
+  ) {
+    toast('正在处理配置文件，请稍候', 'error')
     return Promise.resolve(false)
   }
   if (
@@ -581,6 +777,7 @@ function openFile(name: string, kind: ActiveKind = 'file', force = false): Promi
     state.savedContent = ''
     state.dirty = false
     state.navOpen = false
+    state.errorLine = null
     state.editorToken++
     try {
       const data = kind === 'main' ? await API.readMain() : await API.read(name)
@@ -648,6 +845,7 @@ function saveFile(): Promise<void> {
         state.dirty = state.content !== content
         if (isDraft) state.activeKind = 'file'
       }
+      state.errorLine = null
       let suffix = ''
       if (res.checked === true) suffix = '，语法校验通过'
       else if (res.checked === false) suffix = '，基础语法检查通过'
@@ -663,6 +861,11 @@ function saveFile(): Promise<void> {
     .catch((err: unknown) => {
       const message = err instanceof Error ? err.message : '未知错误'
       toast(message.indexOf('语法') > -1 ? message : `保存失败：${message}`, 'error')
+      const line = extractErrorLine(message, name)
+      if (line) {
+        state.errorLine = line
+        state.errorSeq++
+      }
     })
     .then(() => {
       setBusy(null)
@@ -707,9 +910,93 @@ function deleteFile(): Promise<void> {
   })
 }
 
+function renameFile(target?: string): Promise<void> {
+  if (state.busy) return Promise.resolve()
+  const oldName = target || state.active
+  if (!oldName) return Promise.resolve()
+  const isActiveFile = state.active === oldName && state.activeKind === 'file'
+  // 只允许重命名 conf.d 中已保存的配置文件（主配置与未保存草稿不可改名）
+  if (!isActiveFile && !state.files.some((f) => f.name === oldName)) return Promise.resolve()
+  if (isActiveFile && state.dirty) {
+    toast('请先保存或放弃当前未保存的修改，再重命名', 'error')
+    return Promise.resolve()
+  }
+
+  return openDialog({
+    title: '重命名配置文件',
+    message: `将 “${oldName}” 重命名为：`,
+    input: { value: oldName, placeholder: 'example.conf' },
+    hint: '允许字母、数字、点、下划线和短横线，需以 .conf 结尾',
+    confirmText: '重命名',
+  }).then((res) => {
+    if (!res.ok) return
+    let newName = (res.value || '').trim()
+    if (!newName) {
+      toast('请输入文件名', 'error')
+      return
+    }
+    if (/[\\/]/.test(newName)) {
+      toast('文件名不能包含路径分隔符', 'error')
+      return
+    }
+    if (!/^[A-Za-z0-9_][A-Za-z0-9._-]*$/.test(newName) || newName.indexOf('..') !== -1) {
+      toast('文件名需以字母、数字或下划线开头，且不能包含“..”', 'error')
+      return
+    }
+    if (!/\.conf$/i.test(newName)) newName += '.conf'
+    if (newName === oldName) {
+      toast('文件名未变化')
+      return
+    }
+    if (newName.toLowerCase() === 'stub_status.conf') {
+      toast('内置配置文件名不可用', 'error')
+      return
+    }
+    if (
+      state.files.some(
+        (f) => f.name !== oldName && f.name.toLowerCase() === newName.toLowerCase(),
+      )
+    ) {
+      toast(`${newName} 已存在`, 'error')
+      return
+    }
+
+    setBusy('rename')
+    return API.rename(oldName, newName)
+      .then((data) => {
+        const result = normalizeWriteResult(data)
+        const finalName = result.name || newName
+        if (state.active === oldName && state.activeKind === 'file') {
+          state.active = finalName
+          state.savedContent = state.content
+          state.dirty = false
+        }
+        if (state.historyModalOpen && state.historyName === oldName) {
+          state.historyName = finalName
+          void loadHistory()
+        }
+        toast(`${oldName} 已重命名为 ${finalName}`, 'success')
+        return loadFiles()
+      })
+      .catch((err: unknown) => {
+        const message = err instanceof Error ? err.message : '未知错误'
+        toast(`重命名失败：${message}`, 'error')
+      })
+      .then(() => {
+        setBusy(null)
+      })
+  })
+}
+
 function openDraft(name: string, template: string = FILE_TEMPLATE): void {
-  if (state.busy === 'save' || state.busy === 'delete') {
-    toast('正在保存或删除文件，请稍候', 'error')
+  if (
+    state.busy === 'save' ||
+    state.busy === 'delete' ||
+    state.busy === 'rename' ||
+    state.busy === 'toggle' ||
+    state.busy === 'backup'
+  ) {
+    toast('正在处理配置文件，请稍候', 'error')
     return
   }
   openSeq++
@@ -777,6 +1064,103 @@ function createFile(): void {
   })
 }
 
+/* ============================ 启用 / 停用配置 ============================ */
+function toggleFile(name: string, enabled: boolean): Promise<void> {
+  if (state.busy) return Promise.resolve()
+  const target = state.files.find((f) => f.name === name)
+  if (!target) return Promise.resolve()
+  if ((target.enabled !== false) === enabled) return Promise.resolve()
+
+  setBusy('toggle')
+  state.toggleTarget = name
+  return API.toggle(name, enabled)
+    .then(() => {
+      toast(`${name} 已${enabled ? '启用' : '停用'}，重载 Nginx 后生效`, 'success')
+      return loadFiles()
+    })
+    .catch((err: unknown) => {
+      const message = err instanceof Error ? err.message : '未知错误'
+      const clean =
+        message.indexOf('启用后') === 0 || message.indexOf('停用后') === 0
+          ? message
+          : `${enabled ? '启用' : '停用'}失败：${message}`
+      toast(clean, 'error')
+      return loadFiles()
+    })
+    .then(() => {
+      state.toggleTarget = null
+      setBusy(null)
+    })
+}
+
+/* ============================ 配置备份 / 恢复 ============================ */
+function exportBackup(): void {
+  if (state.busy) {
+    toast('正在处理配置，请稍候', 'error')
+    return
+  }
+  // 后端带 Content-Disposition: attachment，直接跳转即可触发下载
+  window.location.href = backupExportUrl()
+}
+
+function finishImport(res: BackupImportResult): void {
+  const parts: string[] = []
+  if (res.imported.length) parts.push(`已导入 ${res.imported.length} 个文件`)
+  if (res.skipped.length) parts.push(`跳过 ${res.skipped.length} 个同名文件`)
+  if (!parts.length) parts.push('没有可导入的文件')
+  const suffix =
+    res.checked === true
+      ? '，语法校验通过'
+      : res.checked === false
+        ? '，基础语法检查通过'
+        : ''
+  toast(`配置导入完成：${parts.join('，')}${suffix}`, res.imported.length ? 'success' : 'info')
+  void loadFiles()
+}
+
+function importBackup(file: File): Promise<void> {
+  if (state.busy) {
+    toast('正在处理配置，请稍候', 'error')
+    return Promise.resolve()
+  }
+  setBusy('backup')
+  return API.importBackup(file, 'skip')
+    .then((data) => {
+      const res = normalizeBackupResult(data)
+      if (!res.skipped.length) {
+        finishImport(res)
+        return
+      }
+      return openDialog({
+        title: '导入配置备份',
+        message: `以下文件已存在：${res.skipped.join('、')}。是否覆盖导入？`,
+        confirmText: '覆盖导入',
+        cancelText: '保留现有',
+        danger: true,
+      }).then((answer) => {
+        if (!answer.ok) {
+          finishImport(res)
+          return
+        }
+        return API.importBackup(file, 'overwrite').then((data2) => {
+          const overwritten = normalizeBackupResult(data2)
+          finishImport({ ...overwritten, skipped: [] })
+        })
+      })
+    })
+    .catch((err: unknown) => {
+      const message = err instanceof Error ? err.message : '未知错误'
+      const clean =
+        message.indexOf('导入后') === 0 || message.indexOf('备份文件') === 0
+          ? message
+          : `导入失败：${message}`
+      toast(clean, 'error')
+    })
+    .then(() => {
+      setBusy(null)
+    })
+}
+
 /* ============================ 电源操作 ============================ */
 function powerAction(kind: 'start' | 'stop' | 'reload'): Promise<void> {
   if (state.busy) return Promise.resolve()
@@ -802,6 +1186,11 @@ function openNav(): void {
 
 function closeNav(): void {
   state.navOpen = false
+}
+
+function toggleNav(): void {
+  if (state.navOpen) closeNav()
+  else openNav()
 }
 
 function retryConnection(): void {
@@ -1239,17 +1628,31 @@ export const store = {
   loadOverview,
   openFromOverview,
   loadAppVersion,
+  initAuth,
+  bootstrapData,
+  submitLogin,
+  logout,
+  handleUnauthorized,
+  openAccountModal,
+  closeAccountModal,
+  dismissDefaultPwWarning,
+  updateAccount,
   loadFiles,
   confirmDiscard,
   openFile,
   updateFromInput,
   saveFile,
   deleteFile,
+  renameFile,
+  toggleFile,
+  exportBackup,
+  importBackup,
   openDraft,
   createFile,
   powerAction,
   openNav,
   closeNav,
+  toggleNav,
   retryConnection,
   openLogModal,
   closeLogModal,

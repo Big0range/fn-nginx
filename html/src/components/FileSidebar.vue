@@ -1,10 +1,13 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { NButton, NIcon, NInput, NSkeleton, NTag } from 'naive-ui'
+import { computed, ref } from 'vue'
+import { NButton, NDropdown, NIcon, NInput, NSkeleton, NSwitch, NTag } from 'naive-ui'
 import {
   AddOutline as PlusIcon,
   ChatbubbleEllipsesOutline as FeedbackIcon,
+  CreateOutline as RenameIcon,
   DocumentOutline as FileIcon,
+  EllipsisHorizontalOutline as MoreIcon,
+  PersonCircleOutline as AccountIcon,
   RefreshOutline as ReloadIcon,
   SearchOutline as SearchIcon,
 } from '@vicons/ionicons5'
@@ -32,6 +35,7 @@ const countText = computed(() => {
 
 function fileSub(file: ConfigFile): string {
   const parts: string[] = []
+  if (file.enabled === false) parts.push('已禁用')
   if (file.size !== undefined) parts.push(formatBytes(file.size))
   const time = formatTime(file.mtime)
   if (time) parts.push(time)
@@ -40,6 +44,34 @@ function fileSub(file: ConfigFile): string {
 
 function isActive(name: string, kind: string): boolean {
   return s.active === name && s.activeKind === kind
+}
+
+/* ------------------------------ 启用 / 停用 ------------------------------ */
+function toggleLoading(file: ConfigFile): boolean {
+  return s.busy === 'toggle' && s.toggleTarget === file.name
+}
+
+function onToggle(file: ConfigFile, value: boolean): void {
+  void store.toggleFile(file.name, value)
+}
+
+/* ------------------------------ 备份 / 恢复 ------------------------------ */
+const backupInputRef = ref<HTMLInputElement | null>(null)
+const backupOptions = [
+  { label: '导出配置备份', key: 'export' },
+  { label: '导入配置备份', key: 'import' },
+]
+
+function onBackupAction(key: string): void {
+  if (key === 'export') store.exportBackup()
+  else if (key === 'import') backupInputRef.value?.click()
+}
+
+function onBackupPick(event: Event): void {
+  const input = event.target as HTMLInputElement
+  const file = input.files && input.files[0]
+  input.value = ''
+  if (file) void store.importBackup(file)
 }
 </script>
 
@@ -65,6 +97,13 @@ function isActive(name: string, kind: string): boolean {
           <NIcon><ReloadIcon /></NIcon>
         </template>
       </NButton>
+      <NDropdown :options="backupOptions" trigger="click" @select="onBackupAction">
+        <NButton quaternary circle title="备份与恢复" aria-label="备份与恢复">
+          <template #icon>
+            <NIcon><MoreIcon /></NIcon>
+          </template>
+        </NButton>
+      </NDropdown>
       <NButton type="primary" circle title="新建配置" aria-label="新建配置" @click="store.createFile()">
         <template #icon>
           <NIcon><PlusIcon /></NIcon>
@@ -105,21 +144,48 @@ function isActive(name: string, kind: string): boolean {
 
         <template v-if="filtered.length > 0">
           <div class="list-section">conf.d</div>
-          <NButton
+          <div
             v-for="file in filtered"
             :key="file.name"
-            class="file-item"
-            quaternary
-            block
-            :aria-current="isActive(file.name, 'file') ? 'true' : 'false'"
-            @click="store.openFile(file.name, 'file'); store.closeNav()"
+            class="file-row"
+            :class="{
+              'is-active': isActive(file.name, 'file'),
+              'is-disabled': file.enabled === false,
+            }"
           >
-            <span class="file-icon"><NIcon :size="16"><FileIcon /></NIcon></span>
-            <span class="file-text">
-              <span class="file-name">{{ file.name }}</span>
-              <span class="file-sub">{{ fileSub(file) }}</span>
-            </span>
-          </NButton>
+            <NButton
+              class="file-item"
+              quaternary
+              block
+              :aria-current="isActive(file.name, 'file') ? 'true' : 'false'"
+              @click="store.openFile(file.name, 'file'); store.closeNav()"
+            >
+              <span class="file-icon"><NIcon :size="16"><FileIcon /></NIcon></span>
+              <span class="file-text">
+                <span class="file-name">{{ file.name }}</span>
+                <span class="file-sub">{{ fileSub(file) }}</span>
+              </span>
+            </NButton>
+            <NSwitch
+              class="file-switch"
+              size="small"
+              :value="file.enabled !== false"
+              :loading="toggleLoading(file)"
+              :disabled="!!s.busy && !toggleLoading(file)"
+              :title="file.enabled === false ? '点击启用此配置' : '点击停用此配置'"
+              :aria-label="file.enabled === false ? `启用 ${file.name}` : `停用 ${file.name}`"
+              @update:value="(v: boolean) => onToggle(file, v)"
+            />
+            <button
+              type="button"
+              class="file-rename"
+              title="重命名"
+              :aria-label="`重命名 ${file.name}`"
+              @click.stop.prevent="store.renameFile(file.name)"
+            >
+              <NIcon :size="16"><RenameIcon /></NIcon>
+            </button>
+          </div>
         </template>
 
         <div
@@ -142,7 +208,19 @@ function isActive(name: string, kind: string): boolean {
     </div>
 
     <div class="sidebar-foot">
-      <span>{{ s.listStatus === 'loading' ? '载入中…' : s.listStatus === 'error' ? '—' : countText }}</span>
+      <span class="sidebar-count">{{ s.listStatus === 'loading' ? '载入中…' : s.listStatus === 'error' ? '—' : countText }}</span>
+      <NButton
+        class="feedback-btn account-btn"
+        quaternary
+        size="tiny"
+        :title="`当前账号：${s.authUsername || '未登录'}，点击修改账号密码`"
+        @click="store.openAccountModal()"
+      >
+        <template #icon>
+          <NIcon :size="14"><AccountIcon /></NIcon>
+        </template>
+        {{ s.authUsername || '账号' }}
+      </NButton>
       <NButton class="feedback-btn" quaternary size="tiny" @click="store.openFeedbackModal()">
         <template #icon>
           <NIcon :size="14"><FeedbackIcon /></NIcon>
@@ -150,5 +228,12 @@ function isActive(name: string, kind: string): boolean {
         意见反馈
       </NButton>
     </div>
+    <input
+      ref="backupInputRef"
+      type="file"
+      accept=".zip,application/zip"
+      hidden
+      @change="onBackupPick"
+    />
   </aside>
 </template>

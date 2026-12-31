@@ -45,8 +45,9 @@ const reloadDisabled = stopDisabled;
       class="menu-btn"
       quaternary
       circle
-      aria-label="打开配置文件列表"
-      @click="store.openNav()"
+      aria-label="切换配置文件列表"
+      :aria-expanded="s.navOpen ? 'true' : 'false'"
+      @click="store.toggleNav()"
     >
       <template #icon>
         <NIcon><MenuIcon /></NIcon>
@@ -71,6 +72,13 @@ const reloadDisabled = stopDisabled;
       <div class="brand-text">
         <h1>Nginx</h1>
       </div>
+      <span
+        class="status-dot"
+        :class="dotClass"
+        role="status"
+        :title="`Nginx 状态：${statusText}`"
+        :aria-label="`Nginx 状态：${statusText}`"
+      ></span>
     </div>
 
     <NTag
@@ -176,6 +184,7 @@ const reloadDisabled = stopDisabled;
         <template #trigger>
           <NButton
             secondary
+            type="error"
             size="small"
             :loading="s.busy === 'stop'"
             :disabled="stopDisabled"

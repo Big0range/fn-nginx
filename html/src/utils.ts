@@ -1,4 +1,4 @@
-import type { PerfField } from "./types";
+import type { DiffLine, PerfField } from "./types";
 
 export function formatBytes(n: number | undefined): string {
   if (typeof n !== "number" || !isFinite(n)) return "—";
@@ -752,4 +752,77 @@ export function groupConfigTemplates(): ConfigTemplateGroup[] {
     return index === -1 ? TEMPLATE_CATEGORY_ORDER.length : index;
   };
   return [...groups.values()].sort((a, b) => rank(a.category) - rank(b.category));
+}
+/* ============================ 配置差异对比 ============================ */
+
+/**
+ * 逐行差异（LCS）：oldText 为历史版本，newText 为当前内容
+ * 超大文本降级为整体删除 + 整体新增，避免 DP 内存过大
+ */
+export function diffLines(oldText: string, newText: string): DiffLine[] {
+  const a = oldText.replace(/\r\n?/g, "\n").split("\n");
+  const b = newText.replace(/\r\n?/g, "\n").split("\n");
+  const n = a.length;
+  const m = b.length;
+
+  if (n * m > 4000000) {
+    const out: DiffLine[] = [];
+    a.forEach((text, i) => out.push({ type: "del", oldNo: i + 1, newNo: null, text }));
+    b.forEach((text, j) => out.push({ type: "add", oldNo: null, newNo: j + 1, text }));
+    return out;
+  }
+
+  const dp: Uint32Array[] = new Array(n + 1);
+  for (let i = 0; i <= n; i++) dp[i] = new Uint32Array(m + 1);
+  for (let i = n - 1; i >= 0; i--) {
+    for (let j = m - 1; j >= 0; j--) {
+      dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    }
+  }
+
+  const out: DiffLine[] = [];
+  let i = 0;
+  let j = 0;
+  let oldNo = 1;
+  let newNo = 1;
+  while (i < n && j < m) {
+    if (a[i] === b[j]) {
+      out.push({ type: "same", oldNo: oldNo++, newNo: newNo++, text: a[i] });
+      i++;
+      j++;
+    } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+      out.push({ type: "del", oldNo: oldNo++, newNo: null, text: a[i] });
+      i++;
+    } else {
+      out.push({ type: "add", oldNo: null, newNo: newNo++, text: b[j] });
+      j++;
+    }
+  }
+  while (i < n) out.push({ type: "del", oldNo: oldNo++, newNo: null, text: a[i++] });
+  while (j < m) out.push({ type: "add", oldNo: null, newNo: newNo++, text: b[j++] });
+  return out;
+}
+
+/**
+ * 从错误信息中提取出错行号：
+ *  - 基础语法检查：“第 12 行有多余的 }”
+ *  - nginx -t 输出：“... in /path/conf.d/site.conf:12”
+ */
+export function extractErrorLine(message: string, fileName?: string): number | null {
+  if (!message) return null;
+  const zh = message.match(/第\s*(\d+)\s*行/);
+  if (zh) {
+    const line = parseInt(zh[1], 10);
+    if (line > 0) return line;
+  }
+  const re = /([A-Za-z0-9_.-]+\.conf):(\d+)/g;
+  let hit: RegExpExecArray | null;
+  let fallback: number | null = null;
+  while ((hit = re.exec(message))) {
+    const line = parseInt(hit[2], 10);
+    if (!line) continue;
+    if (fileName && hit[1].toLowerCase() === fileName.toLowerCase()) return line;
+    if (fallback === null) fallback = line;
+  }
+  return fallback;
 }

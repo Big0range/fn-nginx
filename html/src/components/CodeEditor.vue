@@ -36,6 +36,11 @@ const statText = computed(() => {
 const showDelete = computed(() => s.activeKind === 'file')
 const saveDisabled = computed(() => !s.dirty || s.busy === 'save')
 const deleteDisabled = computed(() => !!s.busy || s.editorLoading)
+const activeDisabled = computed(
+  () =>
+    s.activeKind === 'file' &&
+    s.files.some((f) => f.name === s.active && f.enabled === false),
+)
 
 /* ------------------------------ 查找 / 替换 ------------------------------ */
 
@@ -207,6 +212,17 @@ function cancelGoto(): void {
   nextTick(() => codeRef.value?.focus())
 }
 
+/** 保存/校验失败后定位到出错行并选中整行 */
+function jumpToErrorLine(line: number): void {
+  const arr = s.content.split('\n')
+  const idx = Math.max(0, Math.min(arr.length - 1, line - 1))
+  let pos = 0
+  for (let i = 0; i < idx; i++) pos += arr[i].length + 1
+  nextTick(() => {
+    selectRange(pos, pos + arr[idx].length)
+  })
+}
+
 /* ------------------------------ 滚动 / 光标 ------------------------------ */
 
 function syncScroll(): void {
@@ -351,6 +367,13 @@ watch(
     nextTick(syncScroll)
   },
 )
+
+watch(
+  () => s.errorSeq,
+  () => {
+    if (s.errorLine) jumpToErrorLine(s.errorLine)
+  },
+)
 </script>
 
 <template>
@@ -358,6 +381,7 @@ watch(
     <div class="editor-head">
       <div class="file-title">
         <span class="file-title-text" :title="s.active || ''">{{ s.active || '—' }}</span>
+        <span v-if="activeDisabled" class="disabled-tag">已禁用</span>
         <span v-if="s.dirty" class="dirty">未保存</span>
       </div>
       <div class="editor-actions">
@@ -447,7 +471,11 @@ watch(
     <div class="editor-body">
       <div class="gutter" :style="{ width: gutterWidth }" aria-hidden="true">
         <div ref="gutterInnerRef" class="gutter-inner">
-          <span v-for="n in lineNumbers" :key="n" :class="{ 'is-active': n - 1 === cursorLine }">{{ n }}</span>
+          <span
+            v-for="n in lineNumbers"
+            :key="n"
+            :class="{ 'is-active': n - 1 === cursorLine, 'is-error': s.errorLine === n }"
+          >{{ n }}</span>
         </div>
       </div>
       <div class="code-area">
