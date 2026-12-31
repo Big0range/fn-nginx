@@ -243,6 +243,15 @@ button {
   margin: 0 2px;
   background: var(--line-strong);
 }
+/* 顶栏右上角账号入口：用户名过长时截断 */
+.topbar-actions .account-entry .btn-text {
+  display: inline-block;
+  max-width: 116px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
 
 /* ---------------- Buttons (Naive UI NButton) ----------------
    按钮统一使用 NButton，样式由 theme.ts 的 Button 覆盖项 + 组件
@@ -2066,16 +2075,13 @@ kbd {
   border-bottom-color: #ecd9b5;
 }
 
-/* 侧边栏底部账号入口：数量文字可压缩，两个入口靠右 */
+/* 侧边栏底部：数量文字可压缩，反馈入口靠右 */
 .sidebar-foot .sidebar-count {
   flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.sidebar-foot .feedback-btn.account-btn {
-  margin-left: 0;
 }
 
 /* 账号与密码弹窗 */

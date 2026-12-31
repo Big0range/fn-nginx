@@ -7,7 +7,6 @@ import {
   CreateOutline as RenameIcon,
   DocumentOutline as FileIcon,
   EllipsisHorizontalOutline as MoreIcon,
-  PersonCircleOutline as AccountIcon,
   RefreshOutline as ReloadIcon,
   SearchOutline as SearchIcon,
 } from '@vicons/ionicons5'
@@ -210,18 +209,11 @@ function onBackupPick(event: Event): void {
     <div class="sidebar-foot">
       <span class="sidebar-count">{{ s.listStatus === 'loading' ? '载入中…' : s.listStatus === 'error' ? '—' : countText }}</span>
       <NButton
-        class="feedback-btn account-btn"
+        class="feedback-btn"
         quaternary
         size="tiny"
-        :title="`当前账号：${s.authUsername || '未登录'}，点击修改账号密码`"
-        @click="store.openAccountModal()"
+        @click="store.openFeedbackModal()"
       >
-        <template #icon>
-          <NIcon :size="14"><AccountIcon /></NIcon>
-        </template>
-        {{ s.authUsername || '账号' }}
-      </NButton>
-      <NButton class="feedback-btn" quaternary size="tiny" @click="store.openFeedbackModal()">
         <template #icon>
           <NIcon :size="14"><FeedbackIcon /></NIcon>
         </template>

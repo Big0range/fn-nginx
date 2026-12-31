@@ -56,6 +56,43 @@ npm start          # node ./bin/www
 
 生产环境由 fnOS 注入 `TRIM_APPDEST` 后只监听 `${TRIM_APPDEST}/app.sock`，桌面入口通过统一网关打开：`https://<NAS 域名>/app/simple-nginx`。
 
+### Go 版服务（go-server）
+
+`go-server/` 是与 `app/server` 完全独立的 Go 实现（仅使用标准库），接口、配置解析、账号认证、历史记录、备份 zip、环境变量与 Node 版保持一致，不引用 Node 服务的任何文件；自带的 `go-server/nginx` 与 `go-server/public` 均在本目录内。前端 `npm run build` 会同时产出 `app/server/public` 和 `go-server/public` 两份静态资源。
+
+```bash
+cd html && npm run build      # 同时生成 Node / Go 两份前端
+cd ../go-server
+go build -o go-server .       # 本地 Windows 开发
+GOOS=linux GOARCH=amd64 go build -o go-server .   # 部署到 fnOS 的 Linux 可执行文件
+./go-server                   # 默认端口 12400，读取同目录 nginx/、public/、data/
+```
+
+应用根目录优先取可执行文件所在目录（需含 `nginx/`），其次当前工作目录；生产环境设置 `TRIM_PKGVAR` 后 nginx 运行目录与数据目录分别落在 `$TRIM_PKGVAR/nginx`、`$TRIM_PKGVAR/data`，设置 `TRIM_APPDEST` 后监听 `${TRIM_APPDEST}/app.sock` 并自动把 `go-server/nginx` 复制到运行目录后启动 Nginx。
+
+### 打包为独立 Linux 目录（package-linux.sh）
+
+`package-linux.sh` 会把 Linux 版 `go-server` 可执行文件、前端页面 `public/` 和内置 `nginx/`（配置、站点、二进制、`nginx-control`）整合进一个自包含目录，并生成对应的 `.tar.gz`，不包含任何 Windows 产物：
+
+```bash
+./package-linux.sh                # 默认 linux/amd64，输出 dist/fn-nginx-linux-amd64/ 与同名 .tar.gz
+ARCH=arm64 ./package-linux.sh     # 交叉编译 arm64
+SKIP_WEB=1 ./package-linux.sh     # 跳过前端构建，复用已有 public
+MAKE_TAR=0 ./package-linux.sh     # 只生成目录，不压缩
+```
+
+产物目录：
+
+```
+dist/fn-nginx-linux-amd64/
+├── go-server        # Linux 服务端（CGO 关闭、-s -w 静态编译）
+├── public/          # 前端页面
+├── nginx/           # sbin/nginx、conf、conf.d、html、nginx-control（不含 history/logs/data）
+└── README.txt       # 运行说明
+```
+
+解压到 Linux 后直接 `./go-server` 即可，默认端口 12400，首次启动自动初始化账号 `admin` / `123456`。
+
 ### 在 Windows 上开发
 
 仓库内的 Nginx 是 Linux ELF 二进制，Windows 下无法执行，因此：

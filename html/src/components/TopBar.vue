@@ -6,6 +6,7 @@ import {
   GlobeOutline as GlobeIcon,
   PulseOutline as ActivityIcon,
   MenuOutline as MenuIcon,
+  PersonCircleOutline as AccountIcon,
   PlayOutline as PlayIcon,
   RefreshOutline as RefreshIcon,
   SpeedometerOutline as GaugeIcon,
@@ -214,6 +215,24 @@ const reloadDisabled = stopDisabled;
           </NButton>
         </template>
         启动 Nginx
+      </NTooltip>
+      <span class="action-divider" aria-hidden="true"></span>
+      <NTooltip>
+        <template #trigger>
+          <NButton
+            class="account-entry"
+            quaternary
+            size="small"
+            :aria-label="`当前账号：${s.authUsername || '未登录'}，点击修改账号密码`"
+            @click="store.openAccountModal()"
+          >
+            <template #icon>
+              <NIcon><AccountIcon /></NIcon>
+            </template>
+            <span class="btn-text">{{ s.authUsername || '账号' }}</span>
+          </NButton>
+        </template>
+        当前账号：{{ s.authUsername || '未登录' }}，点击修改账号密码
       </NTooltip>
     </div>
   </header>
