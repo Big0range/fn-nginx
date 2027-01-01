@@ -208,17 +208,22 @@ location = /nginx_status {
 
 `build-nginx.sh` 会把 OpenSSL、PCRE2、zlib 以及 libc 全部静态链接进 `go-server/nginx/sbin/nginx`（之后执行 `./package-linux.sh` 会同步到 `app/server/nginx/sbin/nginx`），产物不依赖 `libssl.so.3`、`libc.so.6` 等任何 `.so`，拷到任意 x86_64 Linux 都能运行，不受目标机 glibc 版本限制（避免 `version 'GLIBC_2.34' not found`）。构建末尾会自动校验动态依赖，若仍有 `.so` 依赖则直接报错。
 
-**推荐在 Alpine（musl）容器中构建**，避免 glibc 静态链接在域名解析（NSS）上的限制：
+`build-nginx.sh` 默认通过 Docker 在 Alpine（musl）容器中构建：脚本会自动把项目目录挂载到 `/src`，在 `alpine:3.21` 内安装构建依赖并编译，避免 glibc 静态链接在域名解析（NSS）上的限制，Windows 的 Git Bash 下也可直接执行（自动转换挂载路径）。Linux 宿主机默认使用 `--network host`，若检测到环境变量代理或本机 `127.0.0.1:7890` 等代理端口会自动传给容器，也可显式指定 `BUILD_PROXY`：
 
 ```bash
-docker run --rm -v "<项目绝对路径>:/src" -w /src alpine:3.21 \
-  sh -c "apk add --no-cache build-base wget perl linux-headers && sh ./build-nginx.sh"
+./build-nginx.sh
+# 等价于手动执行：
+docker run --rm --network host -v "<项目绝对路径>:/src" -w /src alpine:3.21 \
+  sh -c "apk add --no-cache build-base wget perl linux-headers bash && sh ./build-nginx.sh"
 ```
 
-Windows 的 Git Bash 下 `<项目绝对路径>` 形如 `/d/git/fnos-apps/fn-nginx`；Linux 下直接 `sh build-nginx.sh` 亦可（在 glibc 较新的机器上编出的 glibc 静态二进制仍可启动，但解析域名建议用上面的 Alpine 构建）。
-
-可选：覆盖默认版本，或退回只静态 OpenSSL/PCRE2/zlib（`STATIC_LIBC=0`，不推荐）：
+- 没有 Docker 或需要本机直接编译时：`USE_DOCKER=0 ./build-nginx.sh`（需自行安装 gcc/make/wget/perl，建议在 Alpine 上执行）
+- 容器内执行本脚本时会自动跳过 Docker 启动步骤，不会递归拉起容器
+- 可选环境变量：`ALPINE_IMAGE`（默认 `alpine:3.21`）、`DOCKER_NETWORK`（默认 Linux `host`、其他平台 `bridge`）、`BUILD_PROXY`（设为空字符串禁用代理）、`ALPINE_PACKAGES`
+- 版本覆盖示例（这些变量会自动传入容器）：
 
 ```bash
-NGINX_VERSION=1.28.0 OPENSSL_VERSION=3.5.10 PCRE2_VERSION=10.50 ZLIB_VERSION=1.3.2 sh build-nginx.sh
+NGINX_VERSION=1.28.0 OPENSSL_VERSION=3.5.10 PCRE2_VERSION=10.50 ZLIB_VERSION=1.3.2 ./build-nginx.sh
 ```
+
+也可退回只静态 OpenSSL/PCRE2/zlib（`STATIC_LIBC=0`，不推荐）。
