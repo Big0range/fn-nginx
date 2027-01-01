@@ -63,9 +63,9 @@ fi
 chmod 0644 "${RUN_STUB_CONF}"
 
 # --- 3. 确保 Go 服务端可执行位 ---
-if [ -f "${TRIM_APPDEST}/server/go-server" ]; then
-    chmod 0755 "${TRIM_APPDEST}/server/go-server" || {
-        report_error "Upgrade: failed to chmod go-server binary."
+if [ -f "${TRIM_APPDEST}/server/simple-nginx" ]; then
+    chmod 0755 "${TRIM_APPDEST}/server/simple-nginx" || {
+        report_error "Upgrade: failed to chmod simple-nginx binary."
         exit 1
     }
 fi

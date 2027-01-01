@@ -37,7 +37,7 @@
 └── app/
     ├── ui/                   # 桌面入口配置与图标（iframe 经统一网关 /app/simple-nginx 访问）
     └── server/               # fnOS 应用包内的服务端目录，由 package-linux.sh 生成：
-        ├── go-server         # Linux 可执行文件（Go 静态编译）
+        ├── simple-nginx      # Linux 可执行文件（Go 静态编译）
         ├── public/           # 前端页面
         └── nginx/            # 内置 nginx（不含 history/logs/data）
 ```
@@ -69,7 +69,7 @@ npm run dev        # http://localhost:5173
 ./package-linux.sh                # 默认 linux/amd64
 ARCH=arm64 ./package-linux.sh     # 交叉编译 arm64
 SKIP_WEB=1 ./package-linux.sh     # 跳过前端构建，复用已有 public
-SKIP_GO=1 ./package-linux.sh      # 跳过 Go 编译，复用已有 app/server/go-server
+SKIP_GO=1 ./package-linux.sh      # 跳过 Go 编译，复用已有 app/server/simple-nginx
 OUT_DIR=/path/to/dir ./package-linux.sh   # 输出到其他目录（独立部署目录）
 ```
 
@@ -77,14 +77,14 @@ OUT_DIR=/path/to/dir ./package-linux.sh   # 输出到其他目录（独立部署
 
 ```
 app/server/
-├── go-server        # Linux 服务端（CGO 关闭、-s -w 静态编译）
+├── simple-nginx     # Linux 服务端（CGO 关闭、-s -w 静态编译）
 ├── public/          # 前端页面（index.html + assets）
 └── nginx/           # sbin/nginx、conf、conf.d、html、nginx-control（不含 history/logs/data）
 ```
 
-在独立目录中直接 `./go-server` 即可运行，默认端口 12400，首次启动自动初始化账号 `admin` / `123456`。
+在独立目录中直接 `./simple-nginx` 即可运行，默认端口 12400，首次启动自动初始化账号 `admin` / `123456`。
 
-> 执行权限：在 Linux 上运行本脚本会为 `go-server`、`nginx/sbin/nginx`、`nginx/nginx-control` 设置 `0755`；若在 Windows Git Bash 下执行，脚本无法给 ELF 文件写可执行位（会给出提示），请在 Linux 上打包或手动 `chmod 755`。运行时也有兜底：`cmd/main` 启动前会补 `go-server` 的执行位，Go 服务执行 `nginx` 前及复制 `nginx/` 后也会自动补上可执行位。
+> 执行权限：在 Linux 上运行本脚本会为 `simple-nginx`、`nginx/sbin/nginx`、`nginx/nginx-control` 设置 `0755`；若在 Windows Git Bash 下执行，脚本无法给 ELF 文件写可执行位（会给出提示），请在 Linux 上打包或手动 `chmod 755`。运行时也有兜底：`cmd/main` 启动前会补 `simple-nginx` 的执行位，Go 服务执行 `nginx` 前及复制 `nginx/` 后也会自动补上可执行位。
 
 ### 在 Windows 上开发
 
@@ -195,12 +195,12 @@ location = /nginx_status {
 在 Linux / fnOS 环境下执行（`fnpack` 为 Linux 二进制）：
 
 ```bash
-./package-linux.sh  # 先组装 app/server/（go-server 二进制 + public + nginx）
+./package-linux.sh  # 先组装 app/server/（simple-nginx 二进制 + public + nginx）
 ./fnpack build      # 生成 .fpk 安装包
 ```
 
-- 不再依赖 `nodejs_v24`，`app/server/go-server` 为静态编译的 Linux 可执行文件
-- 服务通过 `cmd/main` 直接启动 `${TRIM_APPDEST}/server/go-server`，PID 记录在 `$TRIM_PKGVAR/app.pid`，日志写入 `$TRIM_PKGVAR/info.log`
+- 不再依赖 `nodejs_v24`，`app/server/simple-nginx` 为静态编译的 Linux 可执行文件
+- 服务通过 `cmd/main` 直接启动 `${TRIM_APPDEST}/server/simple-nginx`，PID 记录在 `$TRIM_PKGVAR/app.pid`，日志写入 `$TRIM_PKGVAR/info.log`
 - 桌面入口为 iframe，经统一网关 `/app/simple-nginx` 访问（`app/ui/config`）
 - 卸载流程：`cmd/uninstall_init` 先停止 nginx 与 Go 服务；`cmd/uninstall_callback` 清空 `$TRIM_PKGVAR` 下全部运行期文件（`nginx/` 运行目录与日志、`history/` 历史版本、`data/` 账号凭证、`info.log`、`app.pid`、隐藏缓存文件等，并在目录清空后移除目录本身）以及残留的 `$TRIM_APPDEST/app.sock`。用户共享目录里的站点文件不会被删除。
 

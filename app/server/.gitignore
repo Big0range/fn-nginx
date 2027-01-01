@@ -1,5 +1,5 @@
 # 由 package-linux.sh 生成，不纳入版本库
-go-server
+simple-nginx
 public
 data
 nginx/logs

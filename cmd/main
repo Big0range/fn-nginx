@@ -9,7 +9,7 @@ NGINX="${NGINX_BASE}/sbin/nginx"
 NGINX_C="${NGINX_BASE}/conf/nginx.conf"
 
 # 启动打包在应用目录内的 Go 服务端（package-linux.sh 生成）
-CMD="${TRIM_APPDEST}/server/go-server"
+CMD="${TRIM_APPDEST}/server/simple-nginx"
 
 log_msg() {
     echo "$(date '+%Y-%m-%d %H:%M:%S') - $1" >> ${LOG_FILE}

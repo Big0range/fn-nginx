@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 构建并组装 fnOS 应用包内的服务端目录 app/server/：
-#   - 编译 Linux 版 go-server 可执行文件
+#   - 编译 Linux 版 simple-nginx 可执行文件（源码仍为 go-server/ 目录）
 #   - 复制前端页面 public/
 #   - 复制内置 nginx（conf、conf.d、html、sbin/nginx、nginx-control）
 #
@@ -11,7 +11,7 @@
 #   ./package-linux.sh                 # 默认 amd64
 #   ARCH=arm64 ./package-linux.sh      # 交叉编译 arm64
 #   SKIP_WEB=1 ./package-linux.sh      # 跳过前端构建，复用已有 public
-#   SKIP_GO=1 ./package-linux.sh       # 跳过 Go 编译（要求已有 app/server/go-server）
+#   SKIP_GO=1 ./package-linux.sh       # 跳过 Go 编译（要求已有 app/server/simple-nginx）
 #   OUT_DIR=/path/to/dir ./package-linux.sh   # 输出到其他目录（独立部署目录）
 if [ -z "${BASH_VERSION:-}" ]; then
     exec bash "$0" "$@"
@@ -24,7 +24,7 @@ HTML_DIR="${ROOT}/html"
 APP_SERVER="${ROOT}/app/server"
 
 ARCH="${ARCH:-amd64}"
-BIN_NAME="${BIN_NAME:-go-server}"
+BIN_NAME="${BIN_NAME:-simple-nginx}"
 OUT_DIR="${OUT_DIR:-${APP_SERVER}}"
 SKIP_WEB="${SKIP_WEB:-0}"
 SKIP_GO="${SKIP_GO:-0}"
@@ -81,6 +81,8 @@ fi
 KEEP_PUBLIC=0
 if [ "${PUBLIC_SRC}" = "${OUT_DIR}/public" ]; then KEEP_PUBLIC=1; fi
 mkdir -p "${OUT_DIR}"
+# 清理旧版本产物名（曾用名 go-server），避免升级包内残留两个服务端二进制
+if [ "${BIN_NAME}" != "go-server" ]; then rm -f "${OUT_DIR}/go-server"; fi
 rm -rf "${OUT_DIR}/nginx" "${OUT_DIR}/data"
 if [ "${KEEP_PUBLIC}" = "0" ]; then rm -rf "${OUT_DIR}/public"; fi
 
@@ -127,7 +129,7 @@ fi
 if [ ! -x "${OUT_DIR}/${BIN_NAME}" ] || [ ! -x "${OUT_DIR}/nginx/sbin/nginx" ]; then
     log "提示：当前环境（如 Windows Git Bash）无法给 Linux 二进制设置可执行位；"
     log "      请确认在 Linux 上执行本脚本，或在 Linux 上打包前执行："
-    log "      chmod 755 app/server/go-server app/server/nginx/sbin/nginx app/server/nginx/nginx-control"
+    log "      chmod 755 app/server/${BIN_NAME} app/server/nginx/sbin/nginx app/server/nginx/nginx-control"
 fi
 
 log "服务端目录已就绪：${OUT_DIR}"
