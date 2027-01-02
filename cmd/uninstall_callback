@@ -1,59 +1,26 @@
 #!/bin/bash
 
 ### This script is called after the user uninstalls the application.
-### 卸载后清空应用运行期产生的全部缓存与数据文件：
-###   $TRIM_PKGVAR/nginx     nginx 运行目录（conf、conf.d、logs、history、pid、临时文件等）
-###   $TRIM_PKGVAR/data      持久化数据（auth.json 账号凭证等）
-###   $TRIM_PKGVAR/info.log  服务运行日志
-###   $TRIM_PKGVAR/app.pid   主进程 PID 文件
-###   $TRIM_APPDEST/app.sock 统一网关 Unix Socket（若仍存在）
-### 注意：用户共享目录中的站点内容不在此清理，避免误删用户资料。
+### 卸载时保留用户数据，不删除 $TRIM_PKGVAR 下的任何内容：
+###   $TRIM_PKGVAR/nginx/conf/nginx.conf   主配置
+###   $TRIM_PKGVAR/nginx/conf.d/           站点配置
+###   $TRIM_PKGVAR/nginx/history/          配置历史版本
+###   $TRIM_PKGVAR/nginx/logs/             访问 / 错误日志
+###   $TRIM_PKGVAR/data/                   账号凭证（auth.json）等持久化数据
+###   $TRIM_PKGVAR/info.log                服务运行日志
+### 重新安装本应用后会直接复用原有的配置、站点、历史与账号。
+### 这里只清理运行期 Socket，不触碰任何用户数据。
 
 LOG="${TRIM_TEMP_LOGFILE:-/dev/null}"
 
-report_error() {
-    echo "$1" > "${LOG}"
-}
-
-if [ -z "${TRIM_PKGVAR:-}" ]; then
-    report_error "Uninstall: TRIM_PKGVAR is empty, skip cleanup."
-    exit 0
-fi
-
-# 归一化路径并做安全校验，避免变量异常时误删系统目录
-PKG_VAR="$(cd "${TRIM_PKGVAR}" 2>/dev/null && pwd || printf '%s' "${TRIM_PKGVAR}")"
-case "${PKG_VAR}" in
-    /|/bin|/boot|/dev|/etc|/home|/lib|/lib64|/opt|/proc|/root|/run|/sbin|/sys|/tmp|/usr|/var)
-        report_error "Uninstall: refuse to clean unsafe path: ${PKG_VAR}"
-        exit 1
-        ;;
-esac
-
-# 1. 清理主要运行目录与数据目录（日志、历史版本、nginx 运行副本、账号凭证等）
-for target in "${PKG_VAR}/nginx" "${PKG_VAR}/data"; do
-    if [ -e "${target}" ] && ! rm -rf "${target}"; then
-        report_error "Uninstall: failed to remove ${target}"
-        exit 1
-    fi
-done
-
-# 2. 清理服务日志、PID 与 Socket 文件
-rm -f "${PKG_VAR}/info.log" "${PKG_VAR}/app.pid" "${PKG_VAR}/app.sock" 2>/dev/null
-
-# 3. 兜底清空目录内其余残留（含隐藏文件），最后在目录为空时移除目录本身
-if [ -d "${PKG_VAR}" ]; then
-    shopt -s dotglob nullglob
-    leftovers=("${PKG_VAR}"/*)
-    if [ ${#leftovers[@]} -gt 0 ]; then
-        rm -rf -- "${leftovers[@]}" 2>/dev/null
-    fi
-    shopt -u dotglob nullglob
-    rmdir "${PKG_VAR}" 2>/dev/null || true
-fi
-
-# 4. 清理网关 Socket（应用目录由框架卸载，这里只清理可能残留的 Socket）
 if [ -n "${TRIM_APPDEST:-}" ] && [ -e "${TRIM_APPDEST}/app.sock" ]; then
-    rm -f "${TRIM_APPDEST}/app.sock" 2>/dev/null
+    rm -f "${TRIM_APPDEST}/app.sock" 2>/dev/null || true
 fi
+
+if [ -n "${TRIM_PKGVAR:-}" ] && [ -e "${TRIM_PKGVAR}/app.sock" ]; then
+    rm -f "${TRIM_PKGVAR}/app.sock" 2>/dev/null || true
+fi
+
+echo "Uninstall: user data under ${TRIM_PKGVAR:-<empty>} kept (configs, history, logs, account data)." > "${LOG}" 2>/dev/null || true
 
 exit 0

@@ -250,7 +250,7 @@ function onUpdateShow(show: boolean): void {
             </template>
           </div>
           <div class="log-picker-tip">
-            仅显示服务器上的目录与日志文件（.log 或文件名包含 log），双击文件可直接读取
+            仅显示服务器上的目录与日志文件（.log 或文件名包含 log），双击文件可直接读取；fnOS 应用设置中授权的目录会出现在左侧快捷入口
           </div>
         </div>
       </div>

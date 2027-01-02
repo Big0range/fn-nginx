@@ -14,7 +14,7 @@
 - **进程控制**：启动 / 强制停止 / 重载（停止发送 SIGTERM，3 秒内未退出则 SIGKILL 并清理 pid 文件），顶部状态胶囊显示运行状态与 PID（6 秒轮询），并显示 Nginx 版本号
 - **负载状态**：活动连接、accepts、handled、requests、Reading / Writing / Waiting、worker 数量 / CPU / 内存，可收起展开
 - **性能调整**：`worker_processes`、`worker_connections`、`keepalive_timeout`、`gzip` 等 10 个指令的展示与编辑，未配置项标注 nginx 默认值
-- **日志查看**：支持 error/access 及自定义日志路径（在服务器文件选择器中浏览目录并选择日志文件，仅显示目录与日志文件，支持快捷入口、路径跳转和筛选），通过 SSE 实时推送日志（先下发尾部快照，再增量追加新行，自动处理文件截断/轮转/删除重建，可关闭实时推送或手动重连），展示文件大小，支持文件存在时下载完整日志文件、清空日志（需确认，截断保留文件）、删除日志文件（需确认，删除后会通知 Nginx 重新打开日志）与按关键词/级别筛选
+- **日志查看**：支持 error/access 及自定义日志路径（在服务器文件选择器中浏览目录并选择日志文件，仅显示目录与日志文件，支持快捷入口、路径跳转和筛选；fnOS「应用设置 → 访问权限」中授权的目录与 data-share 共享目录会作为快捷入口列出，在线修改授权后无需重启即生效），通过 SSE 实时推送日志（先下发尾部快照，再增量追加新行，自动处理文件截断/轮转/删除重建，可关闭实时推送或手动重连），展示文件大小，支持文件存在时下载完整日志文件、清空日志（需确认，截断保留文件）、删除日志文件（需确认，删除后会通知 Nginx 重新打开日志）与按关键词/级别筛选
 - **意见反馈**：左侧边栏底部“意见反馈”入口，弹窗提供 GitHub Issues 与邮件（957779152@qq.com）两种反馈方式，支持复制邮箱地址
 
 ## 目录结构
@@ -148,6 +148,10 @@ simple-nginx-1.1.1-linux-amd64/
 | `NGINX_STUB_URL`                    | 可选，直接指定 `stub_status` 地址 | —                                    | —                                  |
 | `DATA_DIR`                          | 应用持久化数据目录                | `$TRIM_PKGVAR/data`                  | `go-server/data`                   |
 | `AUTH_FILE`                         | 可选，覆盖账号凭证文件路径        | —                                    | 默认 `<DATA_DIR>/auth.json`        |
+| `TRIM_DATA_ACCESSIBLE_PATHS`        | 用户授权的可访问目录（`:` 分隔）  | 由 fnOS 注入；`cmd/config_callback` 与 `cmd/main` 同步到 `$TRIM_PKGVAR/data/accessible_paths.txt`，服务端浏览目录时读取 | 未设置                     |
+| `TRIM_DATA_SHARE_PATHS`             | `data-share` 声明的共享目录（`:` 分隔） | 由 fnOS 注入；同步到 `$TRIM_PKGVAR/data/share_paths.txt` | 未设置                          |
+
+> `manifest` 中 `disable_authorization_path = false` 用于在 fnOS 应用设置页显示「访问权限」入口，用户授权后目录会出现在日志文件选择器左侧快捷入口（`授权 · <目录名>` / `共享 · <目录名>`）。授权目录变更时 fnOS 只调用 `cmd/config_init` / `cmd/config_callback` 而不会重启应用，因此路径列表会写入 `$TRIM_PKGVAR/data/` 下的文本文件，由服务端实时读取；若无权限访问仍会返回 403 并提示到应用设置中授权。
 
 > `nginx-control` 脚本使用脚本所在 `nginx/` 目录下的 `sbin/nginx`（不依赖安装路径），配置目录为 `$TRIM_PKGETC/nginx`、运行目录为 `$TRIM_PKGVAR/nginx`。部署时请保证它与管理接口实际读写的配置目录一致，否则页面里改的配置不会被真正加载。
 
@@ -230,7 +234,7 @@ location = /nginx_status {
 - 不再依赖 `nodejs_v24`，`app/server/simple-nginx` 为静态编译的 Linux 可执行文件
 - 服务通过 `cmd/main` 直接启动 `${TRIM_APPDEST}/server/simple-nginx`，PID 记录在 `$TRIM_PKGVAR/app.pid`，日志写入 `$TRIM_PKGVAR/info.log`
 - 桌面入口为 iframe，经统一网关 `/app/simple-nginx` 访问（`app/ui/config`）
-- 卸载流程：`cmd/uninstall_init` 先停止 nginx 与 Go 服务；`cmd/uninstall_callback` 清空 `$TRIM_PKGVAR` 下全部运行期文件（`nginx/` 运行目录与日志、`history/` 历史版本、`data/` 账号凭证、`info.log`、`app.pid`、隐藏缓存文件等，并在目录清空后移除目录本身）以及残留的 `$TRIM_APPDEST/app.sock`。用户共享目录里的站点文件不会被删除。
+- 卸载流程：`cmd/uninstall_init` 先停止 nginx 与 Go 服务；`cmd/uninstall_callback` **不删除用户数据**，仅清理运行期 Socket（`$TRIM_APPDEST/app.sock` 等），`$TRIM_PKGVAR` 下的配置（`nginx/conf`、`nginx/conf.d`）、配置历史（`nginx/history`）、日志（`nginx/logs`、`info.log`）与账号数据（`data/`）全部保留，重新安装后可直接继续使用；`cmd/install_callback` 在保留旧数据目录时会把新包内的 nginx 二进制与 `stub_status.conf` 同步过去，不覆盖已有用户配置
 
 ### 重新编译 Nginx 二进制
 

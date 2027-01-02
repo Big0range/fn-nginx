@@ -2,5 +2,41 @@
 
 ### This script is called after the user installs the application.
 ### 服务端为静态编译的 Go 可执行文件，无需安装依赖。
+### 若此前卸载时保留了运行数据目录（$TRIM_PKGVAR/nginx），重新安装后
+### 首次启动不会再整目录复制包内 nginx，这里补一次包内二进制与
+### stub_status.conf 的同步，同时保留用户已有的配置、历史与日志。
+
+LOG="${TRIM_TEMP_LOGFILE:-/dev/null}"
+
+if [ -n "${TRIM_PKGVAR:-}" ] && [ -n "${TRIM_APPDEST:-}" ]; then
+    RUN_BASE="${TRIM_PKGVAR}/nginx"
+    if [ -d "${RUN_BASE}" ]; then
+        PKG_NGINX_BIN="${TRIM_APPDEST}/server/nginx/sbin/nginx"
+        RUN_BIN_DIR="${RUN_BASE}/sbin"
+        RUN_BIN="${RUN_BIN_DIR}/nginx"
+        if [ -f "${PKG_NGINX_BIN}" ]; then
+            mkdir -p "${RUN_BIN_DIR}" 2>/dev/null
+            if cp -f "${PKG_NGINX_BIN}" "${RUN_BIN}" 2>/dev/null; then
+                chmod 0755 "${RUN_BIN}" 2>/dev/null || true
+            else
+                echo "Install: failed to sync nginx binary to ${RUN_BIN}, keep existing one." >> "${LOG}" 2>/dev/null || true
+            fi
+        fi
+
+        PKG_STUB_CONF="${TRIM_APPDEST}/server/nginx/conf.d/stub_status.conf"
+        RUN_CONF_D="${RUN_BASE}/conf.d"
+        RUN_STUB_CONF="${RUN_CONF_D}/stub_status.conf"
+        if [ -f "${PKG_STUB_CONF}" ]; then
+            mkdir -p "${RUN_CONF_D}" 2>/dev/null
+            cp -f "${PKG_STUB_CONF}" "${RUN_STUB_CONF}" 2>/dev/null && chmod 0644 "${RUN_STUB_CONF}" 2>/dev/null || true
+        fi
+
+        # 仅补齐 nginx.conf 不存在的情况，已有用户配置一律不覆盖
+        if [ ! -f "${RUN_BASE}/conf/nginx.conf" ] && [ -f "${TRIM_APPDEST}/server/nginx/conf/nginx.conf" ]; then
+            mkdir -p "${RUN_BASE}/conf" 2>/dev/null
+            cp -f "${TRIM_APPDEST}/server/nginx/conf/nginx.conf" "${RUN_BASE}/conf/nginx.conf" 2>/dev/null || true
+        fi
+    fi
+fi
 
 exit 0

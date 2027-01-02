@@ -15,6 +15,31 @@ log_msg() {
     echo "$(date '+%Y-%m-%d %H:%M:%S') - $1" >> ${LOG_FILE}
 }
 
+# 把 fnOS 注入的授权目录 / 数据共享目录同步到运行数据目录，
+# 服务端每次浏览目录时读取该文件（用户在线修改授权目录后无需重启即可生效）
+write_path_list() {
+    local out="$1" raw="$2" tmp
+    mkdir -p "$(dirname "${out}")" 2>/dev/null || return 0
+    tmp="${out}.tmp.$$"
+    if ! : > "${tmp}" 2>/dev/null; then
+        return 0
+    fi
+    if [ -n "${raw}" ]; then
+        printf '%s' "${raw}" | tr ':' '\n' >> "${tmp}" 2>/dev/null || true
+    fi
+    mv -f "${tmp}" "${out}" 2>/dev/null || rm -f "${tmp}" 2>/dev/null || true
+}
+
+sync_authorized_paths() {
+    [ -n "${TRIM_PKGVAR:-}" ] || return 0
+    if [ -n "${TRIM_DATA_ACCESSIBLE_PATHS+x}" ]; then
+        write_path_list "${TRIM_PKGVAR}/data/accessible_paths.txt" "${TRIM_DATA_ACCESSIBLE_PATHS:-}"
+    fi
+    if [ -n "${TRIM_DATA_SHARE_PATHS+x}" ]; then
+        write_path_list "${TRIM_PKGVAR}/data/share_paths.txt" "${TRIM_DATA_SHARE_PATHS:-}"
+    fi
+}
+
 start_process() {
     if status; then
         return 0
@@ -25,6 +50,7 @@ start_process() {
     if [ -f "${CMD}" ] && [ ! -x "${CMD}" ]; then
         chmod 0755 "${CMD}" >> ${LOG_FILE} 2>&1 || true
     fi
+    sync_authorized_paths
     # run cmd to start process
     bash -c "${CMD}" >> ${LOG_FILE} 2>&1 &
     # write pid to pidfile
