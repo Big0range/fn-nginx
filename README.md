@@ -22,7 +22,6 @@
 ```
 .
 ├── manifest                  # fnOS 应用元信息（应用名、服务端口等）
-├── fnpack                    # 打包工具
 ├── package-linux.sh          # 打包脚本：可选生成 .fpk / 独立 Linux 包 / 两者（默认 all）
 ├── build-nginx.sh            # 静态编译 Nginx 二进制到 go-server/nginx/sbin/nginx
 ├── cmd/                      # fnOS 生命周期脚本（main / install / uninstall / upgrade ...）
@@ -81,7 +80,7 @@ OUT_DIR=/path/to/dir ./package-linux.sh linux     # 服务端组装到其他目�
 DIST_DIR=/path/to/dist ./package-linux.sh linux   # 指定独立 Linux 包输出目录
 ```
 
-- `fpk`：调用项目根目录的 `fnpack build` 生成 `simple-nginx.fpk`（只走 `fnpack`，不生成独立包）
+- `fpk`：调用系统 `fnpack build`（需已安装 fnpack 并在 `PATH` 中）生成 `simple-nginx.fpk`（只走 `fnpack`，不生成独立包）
 - `linux`：只生成独立 Linux 包，不调用 `fnpack`、不产生 `.fpk`
 - `all`：先生成独立 Linux 包，再调用 `fnpack build`
 - 目标非法时会直接报错退出（可选 `all` / `fpk` / `linux`，别名 `fnpack`、`standalone`）
@@ -220,7 +219,7 @@ location = /nginx_status {
 
 ## 构建与部署
 
-在 Linux / fnOS 环境下执行（`fnpack` 为 Linux 二进制）：
+在 Linux / fnOS 环境下执行（需系统已安装 `fnpack` 命令，如 `/usr/local/bin/fnpack`）：
 
 ```bash
 ./package-linux.sh        # 默认 all：组装 app/server/ + 生成 .fpk + 生成 dist 独立 Linux 包

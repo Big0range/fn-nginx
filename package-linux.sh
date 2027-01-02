@@ -7,7 +7,7 @@
 #
 # 产物：
 #   - app/server/                  服务端组装目录（两种目标都先生成到这里）
-#   - simple-nginx-<ver>.fpk       fnOS 安装包（fnpack build 生成，位于项目根目录）
+#   - simple-nginx.fpk             fnOS 安装包（调用系统 fnpack build 生成，位于项目根目录）
 #   - dist/simple-nginx-<version>-linux-<arch>.tar.gz
 #                                  独立 Linux 发行包（含服务端、前端、内置 nginx、
 #                                  start.sh / stop.sh / status.sh / README.txt）
@@ -427,8 +427,7 @@ fi
 if [ "${TARGET}" = "all" ] || [ "${TARGET}" = "fpk" ]; then
     log "[6/6] 打包 fnOS 安装包（fnpack build）"
     [ "${OUT_DIR}" = "${APP_SERVER}" ] || die "打包 .fpk 要求 OUT_DIR 为默认的 app/server（当前：${OUT_DIR}）"
-    [ -x "${ROOT}/fnpack" ] || chmod +x "${ROOT}/fnpack" 2>/dev/null || true
-    [ -x "${ROOT}/fnpack" ] || die "fnpack 不可执行，请先执行：chmod +x ${ROOT}/fnpack"
+    command -v fnpack >/dev/null 2>&1 || die "未找到 fnpack 命令，请先安装 fnOS 打包工具 fnpack 并确保在 PATH 中"
     # 先移除旧包，确保下面校验的是本次生成的文件
     FPK_NAME="$(awk -F'=' '
         /^[[:space:]]*appname[[:space:]]*=/ {
@@ -440,7 +439,7 @@ if [ "${TARGET}" = "all" ] || [ "${TARGET}" = "fpk" ]; then
     ' "${ROOT}/manifest" 2>/dev/null || true)"
     FPK_NAME="${FPK_NAME:-simple-nginx}"
     rm -f "${ROOT}/${FPK_NAME}.fpk"
-    (cd "${ROOT}" && ./fnpack build)
+    (cd "${ROOT}" && fnpack build)
     FPK_FILE="${ROOT}/${FPK_NAME}.fpk"
     if [ ! -f "${FPK_FILE}" ]; then
         FPK_FILE="$(ls -t "${ROOT}"/*.fpk 2>/dev/null | head -n 1 || true)"
