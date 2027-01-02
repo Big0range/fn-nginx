@@ -6,6 +6,9 @@ import type {
   HistoryItem,
   HistoryKind,
   HistoryRestoreResult,
+  LogBrowseData,
+  LogBrowseEntry,
+  LogBrowseShortcut,
   LogPayload,
   LogSourceItem,
   OverviewData,
@@ -125,6 +128,8 @@ export const API = {
   logs: (lines: number, source: string) =>
     request<unknown>(`/api/logs?lines=${lines}&source=${encodeURIComponent(source)}`),
   logSources: () => request<unknown>('/api/logs/sources'),
+  browseLogs: (path: string) =>
+    request<unknown>(`/api/logs/browse?path=${encodeURIComponent(path)}`),
   clearLogs: (source: string) =>
     request<unknown>('/api/logs/clear', { method: 'POST', body: { source } }),
   deleteLogs: (source: string) =>
@@ -177,6 +182,10 @@ export const API = {
 
 export function logDownloadUrl(source: string): string {
   return `${BASE}/api/logs/download?source=${encodeURIComponent(source)}`
+}
+
+export function logStreamUrl(lines: number, source: string): string {
+  return `${BASE}/api/logs/stream?lines=${encodeURIComponent(String(lines))}&source=${encodeURIComponent(source)}`
 }
 
 export function backupExportUrl(): string {
@@ -301,6 +310,49 @@ export function normalizeLogSources(payload: unknown): LogSourceItem[] {
     out.push({ key, label: String(o.label || key) })
   })
   return out
+}
+
+export function normalizeLogBrowse(payload: unknown): LogBrowseData {
+  const p = payload && typeof payload === 'object' ? (payload as Record<string, unknown>) : {}
+  const entries: LogBrowseEntry[] = []
+  const rawEntries = Array.isArray(p.entries) ? p.entries : []
+  rawEntries.forEach((item) => {
+    if (!item || typeof item !== 'object') return
+    const o = item as Record<string, unknown>
+    const path = typeof o.path === 'string' ? o.path : ''
+    const name =
+      typeof o.name === 'string' && o.name ? o.name : path.split(/[\\/]/).pop() || ''
+    if (!path || !name) return
+    const isDir = o.isDir === true
+    entries.push({
+      name,
+      path,
+      isDir,
+      selectable: isDir ? false : o.selectable !== false,
+      size: typeof o.size === 'number' && isFinite(o.size) && o.size >= 0 ? o.size : 0,
+      mtime: typeof o.mtime === 'string' ? o.mtime : '',
+    })
+  })
+  const shortcuts: LogBrowseShortcut[] = []
+  const rawShortcuts = Array.isArray(p.shortcuts) ? p.shortcuts : []
+  rawShortcuts.forEach((item) => {
+    if (!item || typeof item !== 'object') return
+    const o = item as Record<string, unknown>
+    const path = typeof o.path === 'string' ? o.path : ''
+    if (!path) return
+    shortcuts.push({
+      label: typeof o.label === 'string' && o.label ? o.label : path,
+      path,
+    })
+  })
+  return {
+    path: typeof p.path === 'string' ? p.path : '',
+    parent: typeof p.parent === 'string' ? p.parent : '',
+    selected: typeof p.selected === 'string' ? p.selected : '',
+    entries,
+    shortcuts,
+    truncated: p.truncated === true,
+  }
 }
 
 export function normalizeWriteResult(payload: unknown): WriteResult {

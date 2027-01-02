@@ -35,6 +35,12 @@ OPENSSL_VERSION="${OPENSSL_VERSION:-3.5.10}"   # OpenSSL 3.5 LTS，支持至 203
 PCRE2_VERSION="${PCRE2_VERSION:-10.50}"
 ZLIB_VERSION="${ZLIB_VERSION:-1.3.2}"
 STATIC_LIBC="${STATIC_LIBC:-1}"
+# nginx 未在配置里写 user 指令时使用的默认运行用户/组（编译期写入）
+# Debian/Ubuntu 没有 nobody 组（只有 nogroup 组），Alpine 两者都有；
+# 因此显式指定 nogroup，避免 Alpine 容器自动探测成 nobody 组导致 Debian/Ubuntu 上
+# `nginx: [emerg] getgrnam("nobody") failed`。RHEL 系可设 NGINX_RUN_GROUP=nobody。
+NGINX_RUN_USER="${NGINX_RUN_USER:-nobody}"
+NGINX_RUN_GROUP="${NGINX_RUN_GROUP:-nogroup}"
 
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -122,6 +128,8 @@ if ! is_in_container && [ "${USE_DOCKER:-auto}" != "0" ]; then
             -e "PCRE2_VERSION=${PCRE2_VERSION}"
             -e "ZLIB_VERSION=${ZLIB_VERSION}"
             -e "STATIC_LIBC=${STATIC_LIBC}"
+            -e "NGINX_RUN_USER=${NGINX_RUN_USER}"
+            -e "NGINX_RUN_GROUP=${NGINX_RUN_GROUP}"
         )
         if [ -n "${PROXY}" ]; then
             ENV_ARGS+=(
@@ -186,6 +194,7 @@ echo " OpenSSL:     ${OPENSSL_VERSION}"
 echo " PCRE2:       ${PCRE2_VERSION}"
 echo " zlib:        ${ZLIB_VERSION}"
 echo " STATIC_LIBC: ${STATIC_LIBC}"
+echo " Run user/grp: ${NGINX_RUN_USER}/${NGINX_RUN_GROUP}"
 echo " Output:      ${OUTPUT_DIR}/nginx"
 echo "=================================="
 
@@ -246,6 +255,8 @@ echo "[3/6] 配置编译（完全静态链接）"
 
 CONFIGURE_ARGS=(
     --prefix=/opt/nginx
+    --user="${NGINX_RUN_USER}"
+    --group="${NGINX_RUN_GROUP}"
     --sbin-path=/opt/nginx/sbin/nginx
     --conf-path=conf/nginx.conf
     --pid-path=run/nginx.pid

@@ -6,3 +6,5 @@ developer.csr
 developer.key
 developer.crt
 .build-nginx
+
+dist

@@ -178,7 +178,37 @@ export interface LogSourceItem {
   label: string
 }
 
-/** /api/logs 响应 */
+/** 服务器日志文件选择器条目（子目录或日志文件） */
+export interface LogBrowseEntry {
+  name: string
+  path: string
+  isDir: boolean
+  selectable: boolean
+  /** 文件大小（字节），目录为 0 */
+  size: number
+  /** 修改时间（RFC3339），目录为空 */
+  mtime: string
+}
+
+/** 服务器日志文件选择器快捷入口 */
+export interface LogBrowseShortcut {
+  label: string
+  path: string
+}
+
+/** /api/logs/browse 响应 */
+export interface LogBrowseData {
+  path: string
+  /** 上级目录，空字符串表示已到根 */
+  parent: string
+  /** 传入文件路径时预选中的文件 */
+  selected: string
+  entries: LogBrowseEntry[]
+  shortcuts: LogBrowseShortcut[]
+  truncated: boolean
+}
+
+/** /api/logs 与 SSE init 事件响应 */
 export interface LogPayload {
   source: LogSource
   lines: string[]
@@ -189,6 +219,17 @@ export interface LogPayload {
   size: number
 }
 
+/** SSE append 事件（新增日志行） */
+export interface LogAppendPayload {
+  source?: LogSource
+  lines: string[]
+  totalLines: number | null
+  size: number
+}
+
+/** 实时日志流连接状态 */
+export type LogStreamState = 'idle' | 'connecting' | 'open' | 'reconnecting' | 'closed'
+
 /** 保存配置接口的返回 */
 export interface WriteResult {
   ok?: boolean
@@ -197,9 +238,6 @@ export interface WriteResult {
   checked?: boolean
   output?: string
 }
-
-/** 自动刷新间隔（秒） */
-export type LogInterval = 1 | 5 | 10 | 30 | 60
 
 /* ============================ 配置历史版本 ============================ */
 

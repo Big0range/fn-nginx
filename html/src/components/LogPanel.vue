@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { NButton, NIcon, NInput, NInputNumber, NSelect, NSwitch, NTooltip } from 'naive-ui'
 import {
   AddOutline as AddIcon,
@@ -13,7 +13,7 @@ import {
 import { logDownloadUrl } from '../api'
 import { store } from '../store'
 import { formatBytes } from '../utils'
-import type { LogInterval, LogSource } from '../types'
+import type { LogSource } from '../types'
 
 const s = store.state
 
@@ -26,14 +26,6 @@ const sourceOptions = computed(() => {
       ]
   return list.map((item) => ({ label: item.label, value: item.key }))
 })
-
-const intervalOptions = [
-  { label: '1 秒', value: 1 },
-  { label: '5 秒', value: 5 },
-  { label: '10 秒', value: 10 },
-  { label: '30 秒', value: 30 },
-  { label: '60 秒', value: 60 },
-]
 
 const levelOptions = [
   { label: '全部级别', value: 'all' },
@@ -126,7 +118,13 @@ const statusText = computed(() => {
       ? `${n} 行`
       : `${n} / ${total} 行`
   const filtered = hasFilter.value ? ` · 匹配 ${filteredRows.value.length} 行` : ''
-  return `${range}${filtered}${s.logAutoRefresh ? ` · 每 ${s.logInterval}s 自动刷新` : ''}`
+  let live = ''
+  if (s.logStreaming) {
+    if (s.logStreamState === 'reconnecting') live = ' · 连接中断，重连中…'
+    else if (s.logStreamState === 'open') live = ' · 实时推送中'
+    else if (s.logStreamState === 'connecting') live = ' · 连接中…'
+  }
+  return `${range}${filtered}${live}`
 })
 
 function scrollToBottom(): void {
@@ -168,11 +166,6 @@ function onSourceChange(value: string): void {
   store.setLogSource(value as LogSource)
 }
 
-function onIntervalChange(value: number): void {
-  store.setLogInterval(value as LogInterval)
-  if (s.logAutoRefresh) restartTimer()
-}
-
 function downloadLogFile(): void {
   if (!s.logData?.exists) {
     store.toast('日志文件不存在', 'error')
@@ -186,37 +179,12 @@ function downloadLogFile(): void {
   a.remove()
 }
 
-// 自动刷新定时器（仅在自动刷新开启时运行）
-let timer: number | undefined
-function restartTimer(): void {
-  if (timer) window.clearInterval(timer)
-  timer = undefined
-  if (!s.logAutoRefresh) return
-  timer = window.setInterval(() => {
-    if (!document.hidden) refresh()
-  }, s.logInterval * 1000)
-}
-
-watch(
-  () => s.logAutoRefresh,
-  () => restartTimer(),
-)
-
 watch(
   () => s.logModalOpen,
   (open) => {
-    if (!open) {
-      if (timer) window.clearInterval(timer)
-      timer = undefined
-    } else {
-      stickToBottom.value = true
-    }
+    if (open) stickToBottom.value = true
   },
 )
-
-onBeforeUnmount(() => {
-  if (timer) window.clearInterval(timer)
-})
 </script>
 
 <template>
@@ -235,12 +203,12 @@ onBeforeUnmount(() => {
         quaternary
         size="tiny"
         class="log-custom-btn"
-        @click="store.promptCustomLogPath()"
+        @click="store.openLogFilePicker()"
       >
         <template #icon>
           <NIcon><AddIcon /></NIcon>
         </template>
-        自定义路径
+        选择日志文件
       </NButton>
       <NButton
         v-if="isCustomSource"
@@ -289,19 +257,11 @@ onBeforeUnmount(() => {
       />
 
       <div class="log-toolbar-actions">
-        <span class="log-auto-label">自动刷新</span>
+        <span class="log-auto-label">实时推送</span>
         <NSwitch
-          :value="s.logAutoRefresh"
+          :value="s.logStreaming"
           size="small"
-          @update:value="store.toggleLogAutoRefresh()"
-        />
-        <NSelect
-          :value="s.logInterval"
-          :options="intervalOptions"
-          size="tiny"
-          class="log-interval-select"
-          :disabled="!s.logAutoRefresh"
-          @update:value="onIntervalChange"
+          @update:value="store.toggleLogStreaming()"
         />
         <NTooltip>
           <template #trigger>
@@ -312,7 +272,7 @@ onBeforeUnmount(() => {
               刷新
             </NButton>
           </template>
-          立即刷新日志
+          重新连接日志流并刷新
         </NTooltip>
         <NTooltip v-if="s.logData?.exists">
           <template #trigger>

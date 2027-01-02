@@ -159,6 +159,10 @@ func resolveRoute(method, sub string) (apiHandler, bool) {
 		if method == http.MethodGet {
 			return handleLogs, true
 		}
+	case "/logs/stream":
+		if method == http.MethodGet {
+			return handleLogStream, true
+		}
 	case "/logs/clear":
 		if method == http.MethodPost {
 			return handleLogClear, true
@@ -174,6 +178,10 @@ func resolveRoute(method, sub string) (apiHandler, bool) {
 	case "/logs/sources":
 		if method == http.MethodGet {
 			return handleLogSources, true
+		}
+	case "/logs/browse":
+		if method == http.MethodGet {
+			return handleLogBrowse, true
 		}
 	case "/overview":
 		if method == http.MethodGet {

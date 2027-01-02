@@ -16,6 +16,7 @@ import {
   normalizeRestoreResult,
   normalizeStatus,
   normalizeWriteResult,
+  logStreamUrl,
 } from './api'
 import type {
   AccountPayload,
@@ -33,10 +34,10 @@ import type {
   HistoryKind,
   ListStatus,
   LoadData,
-  LogInterval,
   LogPayload,
   LogSource,
   LogSourceItem,
+  LogStreamState,
   OverviewData,
   PerfItem,
   SiteInfo,
@@ -111,12 +112,13 @@ interface AppState {
   overviewLoading: boolean
   overviewError: string
   logModalOpen: boolean
+  logPickerOpen: boolean
   logSource: LogSource
   logSources: LogSourceItem[]
   customLogPaths: string[]
   logLines: number
-  logAutoRefresh: boolean
-  logInterval: LogInterval
+  logStreaming: boolean
+  logStreamState: LogStreamState
   logData: LogPayload | null
   logLoading: boolean
   logClearing: boolean
@@ -215,6 +217,7 @@ const state = reactive<AppState>({
   overviewLoading: false,
   overviewError: '',
   logModalOpen: false,
+  logPickerOpen: false,
   logSource: 'error',
   logSources: [
     { key: 'error', label: 'Nginx 错误日志' },
@@ -222,8 +225,8 @@ const state = reactive<AppState>({
   ],
   customLogPaths: readStoredCustomLogPaths(),
   logLines: 200,
-  logAutoRefresh: false,
-  logInterval: 5,
+  logStreaming: true,
+  logStreamState: 'idle',
   logData: null,
   logLoading: false,
   logClearing: false,
@@ -623,6 +626,8 @@ function resetAuthState(): void {
   state.perfModalOpen = false
   state.perfEditing = false
   state.logModalOpen = false
+  state.logPickerOpen = false
+  stopLogStream()
   state.overviewModalOpen = false
   state.historyModalOpen = false
   state.feedbackModalOpen = false
@@ -1240,7 +1245,10 @@ function openFromOverview(site: SiteInfo): void {
 }
 
 /* ============================ 日志 ============================ */
-let logSeq = 0
+// 日志通过 SSE 实时推送：init 事件为完整尾部快照，append 事件为新增行，
+// 文件被截断/轮转/删除重建时服务端会重新下发 init。
+let logStreamSeq = 0
+let logStream: EventSource | null = null
 
 function customLogSourceItems(): LogSourceItem[] {
   return state.customLogPaths.map((p) => ({ key: `path:${p}`, label: `自定义 · ${p}` }))
@@ -1251,6 +1259,128 @@ function saveCustomLogPaths(): void {
     localStorage.setItem('nginx.customLogPaths', JSON.stringify(state.customLogPaths))
   } catch {
     /* ignore */
+  }
+}
+
+function disposeLogStream(): void {
+  logStreamSeq++
+  if (logStream) {
+    logStream.close()
+    logStream = null
+  }
+}
+
+function stopLogStream(): void {
+  disposeLogStream()
+  state.logStreamState = 'idle'
+  state.logLoading = false
+}
+
+function connectLogStream(): void {
+  disposeLogStream()
+  if (!state.logModalOpen) return
+  const seq = logStreamSeq
+  const oneShot = !state.logStreaming
+  state.logLoading = true
+  state.logError = ''
+  state.logStreamState = 'connecting'
+
+  const es = new EventSource(logStreamUrl(state.logLines, state.logSource))
+  logStream = es
+
+  const failStream = (message: string): void => {
+    state.logError = message
+    state.logLoading = false
+    disposeLogStream()
+    state.logStreamState = 'closed'
+  }
+
+  es.onopen = () => {
+    if (seq !== logStreamSeq) return
+    state.logStreamState = 'open'
+  }
+
+  es.addEventListener('init', (ev: Event) => {
+    if (seq !== logStreamSeq) return
+    const raw = (ev as MessageEvent).data
+    if (typeof raw !== 'string') return
+    let payload: unknown
+    try {
+      payload = JSON.parse(raw)
+    } catch {
+      return
+    }
+    state.logData = normalizeLogs(payload)
+    state.logToken++
+    state.logLoading = false
+    state.logError = ''
+    state.logStreamState = 'open'
+    if (oneShot) {
+      disposeLogStream()
+      state.logStreamState = 'idle'
+    }
+  })
+
+  es.addEventListener('append', (ev: Event) => {
+    if (seq !== logStreamSeq) return
+    const current = state.logData
+    if (!current) return
+    const raw = (ev as MessageEvent).data
+    if (typeof raw !== 'string') return
+    let data: Record<string, unknown>
+    try {
+      const parsed: unknown = JSON.parse(raw)
+      if (!parsed || typeof parsed !== 'object') return
+      data = parsed as Record<string, unknown>
+    } catch {
+      return
+    }
+    const incoming = Array.isArray(data.lines) ? data.lines.map((v) => String(v)) : []
+    if (!incoming.length) return
+    const merged = current.lines.concat(incoming)
+    const cap = state.logLines
+    const lines = merged.length > cap ? merged.slice(merged.length - cap) : merged
+    const totalLines = typeof data.totalLines === 'number' ? data.totalLines : current.totalLines
+    const size = typeof data.size === 'number' && data.size >= 0 ? data.size : current.size
+    state.logData = { ...current, lines, totalLines, size }
+    state.logToken++
+  })
+
+  es.addEventListener('fail', (ev: Event) => {
+    if (seq !== logStreamSeq) return
+    let message = '读取日志失败'
+    const raw = (ev as MessageEvent).data
+    if (typeof raw === 'string') {
+      try {
+        const parsed: unknown = JSON.parse(raw)
+        if (parsed && typeof parsed === 'object') {
+          const msg = (parsed as Record<string, unknown>).message
+          if (typeof msg === 'string' && msg) message = msg
+        }
+      } catch {
+        /* ignore */
+      }
+    }
+    failStream(message)
+  })
+
+  es.onerror = () => {
+    if (seq !== logStreamSeq) return
+    if (oneShot) {
+      state.logLoading = false
+      if (!state.logError) state.logError = '无法连接日志流，请确认服务是否正常运行'
+      disposeLogStream()
+      state.logStreamState = 'closed'
+      return
+    }
+    state.logLoading = false
+    if (es.readyState === EventSource.CLOSED) {
+      disposeLogStream()
+      state.logStreamState = 'closed'
+    } else {
+      // 浏览器会自动重连，重连成功后服务端会重新下发 init 快照
+      state.logStreamState = 'reconnecting'
+    }
   }
 }
 
@@ -1276,23 +1406,10 @@ function loadLogSources(): Promise<void> {
     })
 }
 
+// 手动刷新 / 切换来源/行数时重新连接日志流（关闭实时推送时只取一次快照）
 function fetchLogs(): Promise<void> {
-  const seq = ++logSeq
-  state.logLoading = true
-  state.logError = ''
-  return API.logs(state.logLines, state.logSource)
-    .then((data) => {
-      if (seq !== logSeq) return // 丢弃过期请求
-      state.logData = normalizeLogs(data)
-      state.logToken++
-    })
-    .catch((err: unknown) => {
-      if (seq !== logSeq) return
-      state.logError = err instanceof Error ? err.message : '读取日志失败'
-    })
-    .then(() => {
-      if (seq === logSeq) state.logLoading = false
-    })
+  if (state.logModalOpen) connectLogStream()
+  return Promise.resolve()
 }
 
 function clearLogs(): Promise<void> {
@@ -1362,7 +1479,8 @@ function openLogModal(): void {
 
 function closeLogModal(): void {
   state.logModalOpen = false
-  state.logAutoRefresh = false
+  state.logPickerOpen = false
+  stopLogStream()
 }
 
 function setLogSource(source: LogSource): void {
@@ -1392,17 +1510,12 @@ function addCustomLogSource(pathValue: string): void {
   void fetchLogs()
 }
 
-function promptCustomLogPath(): void {
-  void openDialog({
-    title: '自定义日志文件',
-    message: '输入日志文件路径：绝对路径，或相对 Nginx 运行目录（-p）的路径。',
-    input: { value: '', placeholder: '/var/log/nginx/custom.log' },
-    hint: '例如 /var/log/nginx/custom.log 或 logs/custom.log',
-    confirmText: '读取',
-  }).then((res) => {
-    if (!res.ok) return
-    addCustomLogSource(res.value || '')
-  })
+function openLogFilePicker(): void {
+  state.logPickerOpen = true
+}
+
+function closeLogFilePicker(): void {
+  state.logPickerOpen = false
 }
 
 function removeCustomLogSource(): void {
@@ -1430,12 +1543,14 @@ function setLogLines(lines: number): void {
   void fetchLogs()
 }
 
-function setLogInterval(interval: LogInterval): void {
-  state.logInterval = interval
-}
-
-function toggleLogAutoRefresh(): void {
-  state.logAutoRefresh = !state.logAutoRefresh
+function toggleLogStreaming(): void {
+  state.logStreaming = !state.logStreaming
+  if (!state.logModalOpen) return
+  if (state.logStreaming) {
+    connectLogStream()
+  } else {
+    stopLogStream()
+  }
 }
 
 /* ============================ 配置历史版本 ============================ */
@@ -1662,11 +1777,11 @@ export const store = {
   deleteLogs,
   setLogSource,
   addCustomLogSource,
-  promptCustomLogPath,
+  openLogFilePicker,
+  closeLogFilePicker,
   removeCustomLogSource,
   setLogLines,
-  setLogInterval,
-  toggleLogAutoRefresh,
+  toggleLogStreaming,
   openHistoryModal,
   closeHistoryModal,
   loadHistory,

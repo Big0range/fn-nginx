@@ -6,6 +6,7 @@ import PanelModals from './components/PanelModals.vue'
 import FileSidebar from './components/FileSidebar.vue'
 import CodeEditor from './components/CodeEditor.vue'
 import DialogLayer from './components/DialogLayer.vue'
+import LogFilePicker from './components/LogFilePicker.vue'
 import MessageBridge from './components/MessageBridge.vue'
 import AuthGate from './components/AuthGate.vue'
 import { store } from './store'
@@ -17,6 +18,7 @@ function onGlobalKeydown(event: KeyboardEvent): void {
   if (event.key === 'Escape') {
     // 按弹窗叠放层级从上层往下关闭，错误横幅放在最后
     if (d.show) store.closeDialog(false)
+    else if (s.logPickerOpen) store.closeLogFilePicker()
     else if (s.accountModalOpen) store.closeAccountModal()
     else if (s.feedbackModalOpen) store.closeFeedbackModal()
     else if (s.historyModalOpen) store.closeHistoryModal()
@@ -146,6 +148,7 @@ onBeforeUnmount(() => {
 
       <div v-if="s.authPhase === 'authed'" class="scrim" @click="store.closeNav()"></div>
       <PanelModals />
+      <LogFilePicker />
       <DialogLayer />
       <MessageBridge />
     </NMessageProvider>
