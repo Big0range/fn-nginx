@@ -6,11 +6,11 @@
 
 ## 功能
 
-- **账号登录**：首次启动自动初始化默认账号 `admin` / 密码 `123456`，凭证保存在 `$TRIM_PKGVAR/data/auth.json`（PBKDF2 加盐哈希，不存明文）；除登录相关接口外，所有管理接口都需要登录会话。登录后可在顶栏右上角账号入口修改账号与密码、退出登录；仍使用默认密码时页面顶部会持续提醒
+- **账号登录**：首次启动自动初始化默认账号 `admin` / 密码 `123456`，凭证保存在 `$TRIM_PKGVAR/data/auth.json`（PBKDF2 加盐哈希，不存明文）；除登录相关接口外，所有管理接口都需要登录会话。顶栏右上角账号为下拉菜单，提供「修改密码」（修改账号与密码、退出登录）与「重置功能」（清空本地全部数据——站点的配置、配置历史、日志、账号等全部删除，并重新把应用包内的默认 nginx 目录复制到运行目录，账号密码恢复为 `admin` / `123456`，当前登录失效）；仍使用默认密码时页面顶部会持续提醒
 - **配置管理**：`conf.d/*.conf` 新建、编辑、删除；`nginx.conf` 主配置可直接编辑（不可删除）
   - Nginx 语法高亮、行号、Tab 缩进、`Ctrl/Cmd + S` 保存
   - 未保存切换文件时拦截提醒；文件名白名单校验，防路径穿越
-  - 每次保存配置、性能参数调整、删除前均自动记录历史版本（保留最近 30 个），可在编辑器“历史”中查看任意版本内容并一键回滚
+  - 每次保存配置、性能参数调整、删除前均自动记录历史版本（保留最近 30 个），可在编辑器“历史”中查看任意版本内容并一键回滚，也可清空当前配置的全部历史版本（需确认，不影响当前配置文件内容）
 - **进程控制**：启动 / 强制停止 / 重载（停止发送 SIGTERM，3 秒内未退出则 SIGKILL 并清理 pid 文件），顶部状态胶囊显示运行状态与 PID（6 秒轮询），并显示 Nginx 版本号
 - **负载状态**：活动连接、accepts、handled、requests、Reading / Writing / Waiting、worker 数量 / CPU / 内存，可收起展开
 - **性能调整**：`worker_processes`、`worker_connections`、`keepalive_timeout`、`gzip` 等 10 个指令的展示与编辑，未配置项标注 nginx 默认值
@@ -167,6 +167,7 @@ simple-nginx-1.1.1-linux-amd64/
 | POST   | `/api/auth/login`                          | 登录，body `{ username, password }`，成功后写入 HttpOnly 会话 Cookie `nginx_sid` |
 | POST   | `/api/auth/logout`                         | 退出登录并清除会话                       |
 | POST   | `/api/auth/account`                        | 修改账号/密码，body `{ username?, currentPassword, newPassword? }` |
+| POST   | `/api/auth/reset`                          | 重置全部数据：清空本地运行数据目录（nginx 配置/日志/历史、账号数据等），从应用包重新复制默认 nginx 目录并初始化 `admin` / `123456`，所有会话失效（Nginx 原本在运行时自动重启） |
 | GET    | `/api/configs`                             | `conf.d` 配置列表 + 主配置元信息         |
 | GET    | `/api/configs/:name`                       | 读取单个配置文件 `{ content }`           |
 | PUT    | `/api/configs/:name`                       | 新建或覆盖，body `{ content }`           |
@@ -176,6 +177,7 @@ simple-nginx-1.1.1-linux-amd64/
 | GET    | `/api/history?kind=main\|file&name=`        | 列出配置历史版本（按时间倒序）           |
 | GET    | `/api/history/item?kind=&name=&id=`        | 读取某个历史版本内容                     |
 | POST   | `/api/history/restore`                     | 回滚到指定历史版本，body `{ kind, name, id }` |
+| POST   | `/api/history/clear`                       | 清空指定配置的全部历史版本，body `{ kind, name }` |
 | GET    | `/api/status`                              | `{ running, pid, version }`              |
 | GET    | `/api/load`                                | `{ stub, process }` 负载数据             |
 | GET    | `/api/performance`                         | `{ items: [{ key, value, isDefault }] }` |
@@ -189,11 +191,11 @@ simple-nginx-1.1.1-linux-amd64/
 | POST   | `/api/logs/delete`                         | 删除日志文件，body `{ source }`          |
 | POST   | `/api/start` / `/api/stop` / `/api/reload` | 启动 / 强制停止 / 重载 Nginx             |
 
-除 `/api/auth/status`、`/api/auth/login`、`/api/auth/logout` 外，以上接口均需携带有效会话 Cookie（HttpOnly `nginx_sid`）。登录失败连续 8 次会锁定 60 秒；修改密码后其他已登录会话自动失效。
+除 `/api/auth/status`、`/api/auth/login`、`/api/auth/logout` 外，以上接口均需携带有效会话 Cookie（HttpOnly `nginx_sid`）。登录失败连续 8 次会锁定 60 秒；修改密码或重置全部数据后，所有已登录会话自动失效。
 
 配置文件名校验规则：`[A-Za-z0-9_][A-Za-z0-9._-]*.conf`，禁止以 `.` 开头及包含 `..`。
 
-历史版本存放在 Nginx 运行目录的 `history/` 下（`main/` 为 `nginx.conf`，`files/<name>/` 为各站点配置），每个文件最多保留最近 30 个版本；回滚同样经过语法校验。回滚后的内容就是所选历史版本，不会重复写入快照；仅当回滚前的内容不在历史记录中（例如文件被外部手工修改）时会补存一份“回滚前备份”。历史列表通过 `current` 字段标记与当前文件内容一致的版本。
+历史版本存放在 Nginx 运行目录的 `history/` 下（`main/` 为 `nginx.conf`，`files/<name>/` 为各站点配置），每个文件最多保留最近 30 个版本；回滚同样经过语法校验，也可在历史弹窗中清空当前配置的全部历史版本（仅删除该配置的历史目录，不影响当前配置文件）。回滚后的内容就是所选历史版本，不会重复写入快照；仅当回滚前的内容不在历史记录中（例如文件被外部手工修改）时会补存一份“回滚前备份”。历史列表通过 `current` 字段标记与当前文件内容一致的版本。
 
 ### 性能参数写入规则
 

@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import { computed } from "vue";
-import { NButton, NIcon, NTag, NTooltip } from "naive-ui";
+import { computed, h } from "vue";
+import { NButton, NDropdown, NIcon, NTag, NTooltip } from "naive-ui";
 import {
   DocumentTextOutline as LogIcon,
   GlobeOutline as GlobeIcon,
+  KeyOutline as KeyIcon,
   PulseOutline as ActivityIcon,
   MenuOutline as MenuIcon,
   PersonCircleOutline as AccountIcon,
   PlayOutline as PlayIcon,
+  RefreshCircleOutline as ResetIcon,
   RefreshOutline as RefreshIcon,
   SpeedometerOutline as GaugeIcon,
   StopOutline as StopIcon,
@@ -38,6 +40,26 @@ const stopDisabled = computed(
   () => !!s.busy || !(s.status.known && s.status.running),
 );
 const reloadDisabled = stopDisabled;
+
+const accountOptions = computed(() => [
+  {
+    label: "修改密码",
+    key: "password",
+    icon: () => h(NIcon, null, { default: () => h(KeyIcon) }),
+  },
+  {
+    label: "重置功能",
+    key: "reset",
+    disabled: s.authLoading,
+    icon: () => h(NIcon, null, { default: () => h(ResetIcon) }),
+    props: { style: { color: "var(--danger)" } },
+  },
+]);
+
+function onAccountAction(key: string | number): void {
+  if (key === "password") store.openAccountModal();
+  else if (key === "reset") void store.resetAllData();
+}
 </script>
 
 <template>
@@ -217,23 +239,24 @@ const reloadDisabled = stopDisabled;
         启动 Nginx
       </NTooltip>
       <span class="action-divider" aria-hidden="true"></span>
-      <NTooltip>
-        <template #trigger>
-          <NButton
-            class="account-entry"
-            quaternary
-            size="small"
-            :aria-label="`当前账号：${s.authUsername || '未登录'}，点击修改账号密码`"
-            @click="store.openAccountModal()"
-          >
-            <template #icon>
-              <NIcon><AccountIcon /></NIcon>
-            </template>
-            <span class="btn-text">{{ s.authUsername || '账号' }}</span>
-          </NButton>
-        </template>
-        当前账号：{{ s.authUsername || '未登录' }}，点击修改账号密码
-      </NTooltip>
+      <NDropdown
+        :options="accountOptions"
+        trigger="click"
+        placement="bottom-end"
+        @select="onAccountAction"
+      >
+        <NButton
+          class="account-entry"
+          quaternary
+          size="small"
+          :aria-label="`账号菜单：${s.authUsername || '未登录'}`"
+        >
+          <template #icon>
+            <NIcon><AccountIcon /></NIcon>
+          </template>
+          <span class="btn-text">{{ s.authUsername || '账号' }}</span>
+        </NButton>
+      </NDropdown>
     </div>
   </header>
 </template>

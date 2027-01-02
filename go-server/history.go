@@ -347,6 +347,20 @@ func getHistory(kind, name, id string) (*historyRecord, error) {
 	return &rec, nil
 }
 
+// clearHistory 删除目标配置的全部历史版本目录
+func clearHistory(kind, name string) error {
+	dir, err := historyTargetDir(kind, name)
+	if err != nil {
+		return err
+	}
+	writeMu.Lock()
+	defer writeMu.Unlock()
+	if err := os.RemoveAll(dir); err != nil {
+		return err
+	}
+	return nil
+}
+
 // renameHistory 配置文件重命名后迁移历史目录
 func renameHistory(kind, oldName, newName string) {
 	from, err := historyTargetDir(kind, oldName)

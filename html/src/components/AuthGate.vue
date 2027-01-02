@@ -126,7 +126,7 @@ function submit(): void {
       </form>
 
       <p v-if="s.authUsingDefault" class="auth-default-hint">
-        首次使用默认账号 <code>admin</code> / 密码 <code>123456</code>，登录后请及时在左下角账号入口修改密码。
+        首次使用默认账号 <code>admin</code> / 密码 <code>123456</code>，登录后请及时在右上角账号菜单修改密码。
       </p>
     </div>
   </div>

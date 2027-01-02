@@ -60,6 +60,16 @@ function formatSize(size: number): string {
         <NButton
           quaternary
           size="tiny"
+          type="error"
+          :loading="s.historyClearing"
+          :disabled="s.busy === 'save' || !s.historyItems.length"
+          @click="store.clearHistory()"
+        >
+          清空历史
+        </NButton>
+        <NButton
+          quaternary
+          size="tiny"
           :loading="s.historyLoading"
           :disabled="s.busy === 'save'"
           @click="store.loadHistory()"

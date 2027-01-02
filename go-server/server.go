@@ -151,6 +151,10 @@ func resolveRoute(method, sub string) (apiHandler, bool) {
 		if method == http.MethodPost {
 			return handleAuthAccount, true
 		}
+	case "/auth/reset":
+		if method == http.MethodPost {
+			return handleAuthReset, true
+		}
 	case "/version":
 		if method == http.MethodGet {
 			return handleVersion, true
@@ -198,6 +202,10 @@ func resolveRoute(method, sub string) (apiHandler, bool) {
 	case "/history/restore":
 		if method == http.MethodPost {
 			return handleHistoryRestore, true
+		}
+	case "/history/clear":
+		if method == http.MethodPost {
+			return handleHistoryClear, true
 		}
 	case "/configs":
 		if method == http.MethodGet {

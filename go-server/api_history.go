@@ -80,6 +80,24 @@ func handleHistoryItem(w http.ResponseWriter, r *http.Request, token string) err
 	return nil
 }
 
+// handleHistoryClear 清空目标配置的全部历史版本（不影响当前配置文件内容）
+func handleHistoryClear(w http.ResponseWriter, r *http.Request, token string) error {
+	body := readJSONMap(r.Body, maxJSONBody)
+	target, err := bodyTarget(body)
+	if err != nil {
+		return err
+	}
+	if err := clearHistory(target.Kind, target.Name); err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"ok":   true,
+		"kind": target.Kind,
+		"name": target.Name,
+	})
+	return nil
+}
+
 // handleHistoryRestore 回滚到某个历史版本（回滚后的内容就是该历史版本，不重复记录；回滚前内容不在历史中时才补备份）
 func handleHistoryRestore(w http.ResponseWriter, r *http.Request, token string) error {
 	body := readJSONMap(r.Body, maxJSONBody)

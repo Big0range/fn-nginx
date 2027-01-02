@@ -119,6 +119,7 @@ export const API = {
     currentPassword: string
     newPassword?: string
   }) => request<unknown>('/api/auth/account', { method: 'POST', body: payload }),
+  authReset: () => request<unknown>('/api/auth/reset', { method: 'POST' }),
   status: () => request<unknown>('/api/status'),
   load: () => request<unknown>('/api/load'),
   performance: () => request<unknown>('/api/performance'),
@@ -177,6 +178,11 @@ export const API = {
     request<unknown>('/api/history/restore', {
       method: 'POST',
       body: { kind, name, id },
+    }),
+  clearHistory: (kind: HistoryKind, name: string) =>
+    request<unknown>('/api/history/clear', {
+      method: 'POST',
+      body: { kind, name },
     }),
 }
 
