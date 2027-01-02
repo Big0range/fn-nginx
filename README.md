@@ -15,6 +15,7 @@
 - **负载状态**：活动连接、accepts、handled、requests、Reading / Writing / Waiting、worker 数量 / CPU / 内存，可收起展开
 - **性能调整**：`worker_processes`、`worker_connections`、`keepalive_timeout`、`gzip` 等 10 个指令的展示与编辑，未配置项标注 nginx 默认值
 - **日志查看**：支持 error/access 及自定义日志路径（在服务器文件选择器中浏览目录并选择日志文件，仅显示目录与日志文件，支持快捷入口、路径跳转和筛选；fnOS「应用设置 → 访问权限」中授权的目录与 data-share 共享目录会作为快捷入口列出，在线修改授权后无需重启即生效），通过 SSE 实时推送日志（先下发尾部快照，再增量追加新行，自动处理文件截断/轮转/删除重建，可关闭实时推送或手动重连），展示文件大小，支持文件存在时下载完整日志文件、清空日志（需确认，截断保留文件）、删除日志文件（需确认，删除后会通知 Nginx 重新打开日志）与按关键词/级别筛选
+- **配置备份**：侧边栏 `conf.d` 分组标题右侧的导出 / 导入按钮，仅针对 `conf.d` 下的 `.conf` 与 `.conf.disabled` 文件（不包含 `nginx.conf` 与内置的 `stub_status.conf`）。导出为 zip（包内直接是 `xxx.conf` 文件，不含 `conf.d/` 目录层级）；导入支持 zip 根目录或任意层级 `conf.d/` 下的配置文件，同名时可选跳过或覆盖，导入后自动做语法校验失败回滚
 - **意见反馈**：左侧边栏底部“意见反馈”入口，弹窗提供 GitHub Issues 与邮件（957779152@qq.com）两种反馈方式，支持复制邮箱地址
 
 ## 目录结构
@@ -178,6 +179,8 @@ simple-nginx-1.1.1-linux-amd64/
 | GET    | `/api/history/item?kind=&name=&id=`        | 读取某个历史版本内容                     |
 | POST   | `/api/history/restore`                     | 回滚到指定历史版本，body `{ kind, name, id }` |
 | POST   | `/api/history/clear`                       | 清空指定配置的全部历史版本，body `{ kind, name }` |
+| GET    | `/api/backup/export`                       | 导出 `conf.d` 下配置文件 zip             |
+| POST   | `/api/backup/import?mode=skip\|overwrite`  | 导入 `conf.d` 配置文件 zip，仅识别 `.conf` / `.conf.disabled` |
 | GET    | `/api/status`                              | `{ running, pid, version }`              |
 | GET    | `/api/load`                                | `{ stub, process }` 负载数据             |
 | GET    | `/api/performance`                         | `{ items: [{ key, value, isDefault }] }` |

@@ -1,7 +1,7 @@
 import { reactive } from "vue";
 import {
   API,
-  backupExportUrl,
+  fetchBackupZip,
   normalizeAccountResult,
   normalizeBackupResult,
   normalizeContent,
@@ -1221,13 +1221,33 @@ function toggleFile(name: string, enabled: boolean): Promise<void> {
 }
 
 /* ============================ 配置备份 / 恢复 ============================ */
-function exportBackup(): void {
+function exportBackup(): Promise<void> {
   if (state.busy) {
     toast("正在处理配置，请稍候", "error");
-    return;
+    return Promise.resolve();
   }
-  // 后端带 Content-Disposition: attachment，直接跳转即可触发下载
-  window.location.href = backupExportUrl();
+  setBusy("backup");
+  return fetchBackupZip()
+    .then(({ blob, filename }) => {
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      link.style.display = "none";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      toast("已导出 conf.d 配置文件", "success");
+    })
+    .catch((err: unknown) => {
+      const message = err instanceof Error ? err.message : "未知错误";
+      const clean = message.indexOf("导出失败") === 0 ? message : `导出失败：${message}`;
+      toast(clean, "error");
+    })
+    .then(() => {
+      setBusy(null);
+    });
 }
 
 function finishImport(res: BackupImportResult): void {

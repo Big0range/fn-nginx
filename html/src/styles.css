@@ -677,6 +677,22 @@ button {
   height: 1px;
   background: var(--line);
 }
+.list-section-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin: -4px -4px -4px 0;
+  text-transform: none;
+}
+.list-section-actions .list-section-btn {
+  color: var(--muted);
+  height: 24px;
+  width: 24px;
+}
+.list-section-actions .list-section-btn:hover {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
 .sidebar-foot {
   flex: none;
   display: flex;

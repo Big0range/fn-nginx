@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"io"
 	"net/http"
 	"os"
@@ -17,21 +16,8 @@ func backupStamp() string {
 	return time.Now().Format("20060102-150405")
 }
 
-type backupManifest struct {
-	App        string   `json:"app"`
-	ExportedAt string   `json:"exportedAt"`
-	Main       string   `json:"main"`
-	Files      []string `json:"files"`
-}
-
-// handleBackupExport 导出 nginx.conf + conf.d 下所有配置（含停用文件）为 zip
+// handleBackupExport 只导出 conf.d 下的配置文件（含停用文件）为 zip
 func handleBackupExport(w http.ResponseWriter, r *http.Request, token string) error {
-	mainText := readTextMaybe(cfg.NginxC)
-	if mainText == nil {
-		return fail("主配置 nginx.conf 不存在，无法导出备份", 404)
-	}
-
-	entries := []zipEntry{{Name: "nginx.conf", Data: []byte(*mainText)}}
 	dir := cfg.NginxD
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
@@ -45,8 +31,8 @@ func handleBackupExport(w http.ResponseWriter, r *http.Request, token string) er
 		names = append(names, e.Name())
 	}
 	sort.Strings(names)
-	exported := make([]string, 0)
 
+	entries := make([]zipEntry, 0, len(names))
 	for _, entry := range names {
 		var base string
 		if isConf(entry) {
@@ -76,25 +62,12 @@ func handleBackupExport(w http.ResponseWriter, r *http.Request, token string) er
 			}
 			return err
 		}
-		entries = append(entries, zipEntry{Name: "conf.d/" + entry, Data: data})
-		exported = append(exported, entry)
+		entries = append(entries, zipEntry{Name: entry, Data: data})
 	}
-
-	manifest := backupManifest{
-		App:        "fn-nginx",
-		ExportedAt: isoNow(),
-		Main:       filepath.Base(cfg.NginxC),
-		Files:      exported,
-	}
-	manifestData, err := json.MarshalIndent(manifest, "", "  ")
-	if err != nil {
-		return err
-	}
-	entries = append(entries, zipEntry{Name: "manifest.json", Data: manifestData})
 
 	zipData := createZip(entries)
 	w.Header().Set("Content-Type", "application/zip")
-	w.Header().Set("Content-Disposition", "attachment; filename=\"nginx-backup-"+backupStamp()+".zip\"")
+	w.Header().Set("Content-Disposition", "attachment; filename=\"nginx-confd-"+backupStamp()+".zip\"")
 	w.Header().Set("Content-Length", itoa(int64(len(zipData))))
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(zipData)
@@ -102,46 +75,43 @@ func handleBackupExport(w http.ResponseWriter, r *http.Request, token string) er
 }
 
 type importClass struct {
-	target   string
 	name     string
 	disabled bool
 }
 
-// classifyImportPath 把 zip 内路径归类为 nginx.conf 或 conf.d 下的配置文件（允许带一层顶层目录）
+// classifyImportPath 只把 zip 内的 conf.d 配置文件归类出来：
+// 支持 "conf.d/xxx.conf"、带一层顶层目录的 "xxx/conf.d/xxx.conf"，以及 zip 根目录下直接的 "xxx.conf"。
 func classifyImportPath(rawPath string) *importClass {
 	p := strings.ReplaceAll(rawPath, "\\", "/")
-	if strings.HasPrefix(p, "./") {
-		p = p[2:]
-	} else if strings.HasPrefix(p, "/") {
-		p = p[1:]
+	p = strings.TrimPrefix(p, "./")
+	p = strings.TrimPrefix(p, "/")
+	if p == "" || strings.HasSuffix(p, "/") {
+		return nil
 	}
 	lower := strings.ToLower(p)
-	idx := strings.LastIndex(lower, "conf.d/")
-	if idx > -1 {
-		rest := p[idx+7:]
-		if rest == "" || strings.Contains(rest, "/") {
-			return nil
-		}
-		if strings.Contains(rest, "..") {
-			return nil
-		}
-		base := stripDisabled(rest)
-		if !isConf(base) {
-			return nil
-		}
-		if isReservedConfig(base) {
-			return nil
-		}
-		return &importClass{target: "file", name: base, disabled: isDisabledName(rest)}
+	// 跳过 macOS 打包附带的元数据
+	if strings.HasPrefix(lower, "__macosx/") || strings.Contains(lower, "/__macosx/") {
+		return nil
 	}
-	fileName := p
-	if i := strings.LastIndex(p, "/"); i >= 0 {
-		fileName = p[i+1:]
+	rest := ""
+	if idx := strings.LastIndex(lower, "conf.d/"); idx > -1 {
+		rest = p[idx+len("conf.d/"):]
+	} else if !strings.Contains(p, "/") {
+		rest = p
+	} else {
+		return nil
 	}
-	if strings.EqualFold(fileName, filepath.Base(cfg.NginxC)) {
-		return &importClass{target: "main"}
+	if rest == "" || strings.Contains(rest, "/") || strings.Contains(rest, "..") {
+		return nil
 	}
-	return nil
+	base := stripDisabled(rest)
+	if !isConf(base) || !confNameRe.MatchString(base) {
+		return nil
+	}
+	if isReservedConfig(base) || strings.EqualFold(base, filepath.Base(cfg.NginxC)) {
+		return nil
+	}
+	return &importClass{name: base, disabled: isDisabledName(rest)}
 }
 
 func readRawBodyLimited(r *http.Request, limit int64) ([]byte, error) {
@@ -173,7 +143,7 @@ type backupImportResult struct {
 	output   string
 }
 
-// handleBackupImport 导入配置备份：query mode=skip（默认，跳过同名）| overwrite（覆盖同名）
+// handleBackupImport 导入 conf.d 配置备份：query mode=skip（默认，跳过同名）| overwrite（覆盖同名）
 func handleBackupImport(w http.ResponseWriter, r *http.Request, token string) error {
 	mode := strings.ToLower(queryValue(r, "mode"))
 	overwrite := mode == "overwrite"
@@ -191,19 +161,10 @@ func handleBackupImport(w http.ResponseWriter, r *http.Request, token string) er
 		return fail("无法解析备份文件："+err.Error(), 400)
 	}
 
-	var mainItem *string
 	fileItems := make([]importFileItem, 0)
 	for _, entry := range entries {
 		cls := classifyImportPath(entry.Name)
 		if cls == nil {
-			continue
-		}
-		content := string(entry.Data)
-		if cls.target == "main" {
-			if mainItem == nil {
-				c := content
-				mainItem = &c
-			}
 			continue
 		}
 		dup := false
@@ -216,11 +177,11 @@ func handleBackupImport(w http.ResponseWriter, r *http.Request, token string) er
 		if dup {
 			continue
 		}
-		fileItems = append(fileItems, importFileItem{name: cls.name, disabled: cls.disabled, content: content})
+		fileItems = append(fileItems, importFileItem{name: cls.name, disabled: cls.disabled, content: string(entry.Data)})
 	}
 
-	if mainItem == nil && len(fileItems) == 0 {
-		return fail("备份文件中没有可导入的配置文件", 400)
+	if len(fileItems) == 0 {
+		return fail("压缩包中没有可导入的 conf.d 配置文件（需为 .conf 或 .conf.disabled）", 400)
 	}
 
 	var result backupImportResult
@@ -230,29 +191,6 @@ func handleBackupImport(w http.ResponseWriter, r *http.Request, token string) er
 		backups := make([]backupEntry, 0)
 		historyOps := make([]func(), 0)
 
-		// 主配置
-		if mainItem != nil {
-			mainBefore := readTextMaybe(cfg.NginxC)
-			if mainBefore != nil && !overwrite {
-				skipped = append(skipped, filepath.Base(cfg.NginxC))
-			} else {
-				backups = append(backups, backupEntry{file: cfg.NginxC, content: mainBefore})
-				if err := os.MkdirAll(filepath.Dir(cfg.NginxC), 0o755); err != nil {
-					return err
-				}
-				if err := os.WriteFile(cfg.NginxC, []byte(*mainItem), 0o644); err != nil {
-					return err
-				}
-				imported = append(imported, filepath.Base(cfg.NginxC))
-				beforeCopy := mainBefore
-				contentCopy := *mainItem
-				historyOps = append(historyOps, func() {
-					recordHistoryWriteSafe("main", filepath.Base(cfg.NginxC), beforeCopy, &contentCopy, "")
-				})
-			}
-		}
-
-		// conf.d 配置文件
 		if err := os.MkdirAll(cfg.NginxD, 0o755); err != nil {
 			return err
 		}

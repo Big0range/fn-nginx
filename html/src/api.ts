@@ -194,8 +194,47 @@ export function logStreamUrl(lines: number, source: string): string {
   return `${BASE}/api/logs/stream?lines=${encodeURIComponent(String(lines))}&source=${encodeURIComponent(source)}`
 }
 
-export function backupExportUrl(): string {
-  return `${BASE}/api/backup/export`
+/** 下载 conf.d 配置备份 zip（只包含 conf.d 下的 .conf / .conf.disabled 文件） */
+export async function fetchBackupZip(): Promise<{ blob: Blob; filename: string }> {
+  let res: Response
+  try {
+    res = await fetch(`${BASE}/api/backup/export`, {
+      credentials: 'same-origin',
+      cache: 'no-store',
+    })
+  } catch {
+    throw new ApiError('无法连接后端服务', 0)
+  }
+  if (!res.ok) {
+    let msg = `导出失败（HTTP ${res.status}）`
+    try {
+      const text = await res.text()
+      if (text) {
+        const data = JSON.parse(text) as Record<string, unknown>
+        const raw = data && typeof data === 'object' ? data.message || data.error || data.msg : ''
+        if (raw) msg = String(raw)
+      }
+    } catch {
+      /* ignore */
+    }
+    if (res.status === 401) {
+      window.dispatchEvent(new CustomEvent('nginx:unauthorized'))
+    }
+    throw new ApiError(msg, res.status)
+  }
+  const blob = await res.blob()
+  let filename = `nginx-confd-${new Date().toISOString().slice(0, 10)}.zip`
+  const cd = res.headers.get('Content-Disposition') || ''
+  const m = /filename\*?=(?:UTF-8''|")?([^";]+)/i.exec(cd)
+  if (m && m[1]) {
+    const raw = m[1].trim()
+    try {
+      filename = decodeURIComponent(raw)
+    } catch {
+      filename = raw
+    }
+  }
+  return { blob, filename }
 }
 
 /* ============================ 响应归一化 ============================ */

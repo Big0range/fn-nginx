@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { NButton, NDropdown, NIcon, NInput, NSkeleton, NSwitch, NTag } from 'naive-ui'
+import { NButton, NIcon, NInput, NSkeleton, NSwitch, NTag, NTooltip } from 'naive-ui'
 import {
   AddOutline as PlusIcon,
   ChatbubbleEllipsesOutline as FeedbackIcon,
+  CloudUploadOutline as ImportIcon,
   CreateOutline as RenameIcon,
   DocumentOutline as FileIcon,
-  EllipsisHorizontalOutline as MoreIcon,
+  DownloadOutline as ExportIcon,
   RefreshOutline as ReloadIcon,
   SearchOutline as SearchIcon,
 } from '@vicons/ionicons5'
@@ -56,14 +57,13 @@ function onToggle(file: ConfigFile, value: boolean): void {
 
 /* ------------------------------ 备份 / 恢复 ------------------------------ */
 const backupInputRef = ref<HTMLInputElement | null>(null)
-const backupOptions = [
-  { label: '导出配置备份', key: 'export' },
-  { label: '导入配置备份', key: 'import' },
-]
 
-function onBackupAction(key: string): void {
-  if (key === 'export') store.exportBackup()
-  else if (key === 'import') backupInputRef.value?.click()
+function onExportClick(): void {
+  void store.exportBackup()
+}
+
+function onImportClick(): void {
+  backupInputRef.value?.click()
 }
 
 function onBackupPick(event: Event): void {
@@ -96,13 +96,6 @@ function onBackupPick(event: Event): void {
           <NIcon><ReloadIcon /></NIcon>
         </template>
       </NButton>
-      <NDropdown :options="backupOptions" trigger="click" @select="onBackupAction">
-        <NButton quaternary circle title="备份与恢复" aria-label="备份与恢复">
-          <template #icon>
-            <NIcon><MoreIcon /></NIcon>
-          </template>
-        </NButton>
-      </NDropdown>
       <NButton type="primary" circle title="新建配置" aria-label="新建配置" @click="store.createFile()">
         <template #icon>
           <NIcon><PlusIcon /></NIcon>
@@ -141,8 +134,46 @@ function onBackupPick(event: Event): void {
           </NButton>
         </template>
 
+        <div class="list-section list-section-confd">
+          <span>conf.d</span>
+          <span class="list-section-actions">
+            <NTooltip placement="top">
+              <template #trigger>
+                <NButton
+                  class="list-section-btn"
+                  quaternary
+                  circle
+                  size="tiny"
+                  aria-label="导出 conf.d 配置"
+                  @click="onExportClick"
+                >
+                  <template #icon>
+                    <NIcon :size="14"><ExportIcon /></NIcon>
+                  </template>
+                </NButton>
+              </template>
+              导出 conf.d 配置
+            </NTooltip>
+            <NTooltip placement="top">
+              <template #trigger>
+                <NButton
+                  class="list-section-btn"
+                  quaternary
+                  circle
+                  size="tiny"
+                  aria-label="导入 conf.d 配置"
+                  @click="onImportClick"
+                >
+                  <template #icon>
+                    <NIcon :size="14"><ImportIcon /></NIcon>
+                  </template>
+                </NButton>
+              </template>
+              导入 conf.d 配置
+            </NTooltip>
+          </span>
+        </div>
         <template v-if="filtered.length > 0">
-          <div class="list-section">conf.d</div>
           <div
             v-for="file in filtered"
             :key="file.name"
